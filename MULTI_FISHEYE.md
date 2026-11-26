@@ -69,6 +69,11 @@ must use `half_map_size_m` with the same value.
 - `shared_spherical_map`, `spherical_geometry_support`,
   `spherical_shared_brightness`, `information_selection`: one switch per
   contribution, all true for SPHERE-LIVO and used only for ablations.
+- `fisheye_jacobian`: true linearizes photometric residuals with the Jacobian of
+  the actual fisheye projection; false (ablation `pinhole_jacobian`) uses the
+  pinhole Jacobian f/z as FAST-LIVO2 and Omni-LIVO do. The timing CSV logs the
+  incidence angle of the selected patches (`selected_incidence_p50/p90`,
+  `selected_high_incidence_ratio` above 60 degrees).
 - `spherical_min_zncc`, `max_active_cameras`, `total_patch_budget`,
   `spherical_map_max_points`: correspondence gate, cameras and observations per
   update, and map size.

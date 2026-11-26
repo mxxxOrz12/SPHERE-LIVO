@@ -88,6 +88,7 @@ public:
   bool spherical_patch_en = false;
   bool shared_spherical_map_en = true;
   bool spherical_geometry_support_en = true;
+  bool fisheye_jacobian_en = true; // false: pinhole-Jacobian ablation
   bool spherical_brightness_en = true;
   bool information_selection_en = true;
   double spherical_min_zncc = 0.8;
@@ -97,6 +98,9 @@ public:
   std::string last_spherical_brightness_gains;
   std::string last_spherical_brightness_biases;
   int last_selected_spherical_patches = 0;
+  // Incidence angle (deg, from the optical axis) of the selected patch centres.
+  double last_selected_incidence_p50 = -1.0, last_selected_incidence_p90 = -1.0;
+  double last_selected_high_incidence_ratio = -1.0; // fraction above 60 deg
   int last_accepted_spherical_patches = 0;
   int last_temporal_selected_spherical_patches = 0;
   int last_active_spherical_cameras = 0;

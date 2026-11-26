@@ -14,6 +14,8 @@ which is included as part of this source code package.
 #include "sphere_constants.h"
 #include "visual_update_guard.h"
 #include "spherical_information_selector.h"
+#include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <set>
 
@@ -79,12 +81,13 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<int>("innovations/max_active_cameras", max_active_cameras, 2);
   nh.param<int>("innovations/total_patch_budget", total_patch_budget, 120);
   nh.param<int>("innovations/spherical_map_max_points", spherical_map_max_points, 15000);
+  nh.param<bool>("innovations/fisheye_jacobian", fisheye_jacobian_en, true);
   {
     // Earlier experimental switches no longer exist; never ignore them silently.
     static const std::set<std::string> supported = {
         "spherical_patch", "shared_spherical_map", "spherical_geometry_support",
         "spherical_shared_brightness", "information_selection", "spherical_min_zncc",
-        "max_active_cameras", "total_patch_budget", "spherical_map_max_points"};
+        "max_active_cameras", "total_patch_budget", "spherical_map_max_points", "fisheye_jacobian"};
     XmlRpc::XmlRpcValue innovations;
     if (nh.getParam("innovations", innovations) && innovations.getType() == XmlRpc::XmlRpcValue::TypeStruct)
       for (auto it = innovations.begin(); it != innovations.end(); ++it)
@@ -263,6 +266,9 @@ void LIVMapper::initializeComponents()
         wide_camera_configs[i].enabled)
     {
       const WideCameraConfig &c = wide_camera_configs[i];
+      if (!fisheye_jacobian_en && c.max_incidence_deg >= 90.0)
+        throw std::runtime_error("innovations/fisheye_jacobian: false (pinhole Jacobian) needs max_incidence_deg < 90: " +
+                                 camera_ns);
       auto *wide = new sphere::WideFisheyeCamera(c.width, c.height, c.scale, c.fx, c.fy, c.cx, c.cy,
                                                  c.k[0], c.k[1], c.k[2], c.k[3], c.max_incidence_deg);
       if (!wide->valid())
@@ -300,6 +306,7 @@ void LIVMapper::initializeComponents()
     manager->initializeVIO();
     manager->spherical_map->max_points = static_cast<size_t>(spherical_map_max_points);
     manager->spherical_geometry_support_en = spherical_geometry_support_en;
+    manager->fisheye_jacobian_en = fisheye_jacobian_en;
     manager->spherical_brightness_en = spherical_brightness_en;
     manager->spherical_min_zncc = spherical_min_zncc;
     if (i > 0 && spherical_patch_en && shared_spherical_map_en)
@@ -350,7 +357,7 @@ void LIVMapper::initializeFiles()
   if (multi_fisheye_en)
   {
     fout_vio_timing.open(std::string(ROOT_DIR) + "Log/result/" + seq_name + "_timing.csv", std::ios::out);
-    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits\n";
+    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio\n";
   }
 }
 
@@ -539,7 +546,9 @@ void LIVMapper::handleVIO()
                     << last_incremental_pool_size << ','
                     << last_geometry_rejections << ','
                     << last_spherical_brightness_gains << ',' << last_spherical_brightness_biases << ','
-                    << last_brightness_fit_rejections << ',' << last_brightness_bound_fits << '\n';
+                    << last_brightness_fit_rejections << ',' << last_brightness_bound_fits << ','
+                    << last_selected_incidence_p50 << ',' << last_selected_incidence_p90 << ','
+                    << last_selected_high_incidence_ratio << '\n';
   }
   // All camera images share a capture time. Reproject using the final fused
   // state, including the updates from cameras processed later in the group.
@@ -1151,6 +1160,7 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
   last_geometry_rejections = 0;
   last_brightness_fit_rejections = 0;
   last_brightness_bound_fits = 0;
+  last_selected_incidence_p50 = last_selected_incidence_p90 = last_selected_high_incidence_ratio = -1.0;
   // Diagnostic only: weakest over strongest eigenvalue of the LiDAR
   // translational information. Selection uses the full posterior instead.
   const M3D lidar_info = 0.5 * (voxelmap_manager->last_lidar_translation_information_ +
@@ -1266,6 +1276,25 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
     last_selected_spherical_patches += static_cast<int>(camera_vios[index]->spherical_selected.size());
     for (const auto &observation : camera_vios[index]->spherical_selected)
       if (temporal_seed_ids.count(observation.point.get())) ++last_temporal_selected_spherical_patches;
+  }
+  {
+    // Logging only: how far from the optical axis the selected patches lie.
+    std::vector<double> incidence;
+    for (size_t index : active)
+      for (const auto &observation : camera_vios[index]->spherical_selected)
+      {
+        const V3D pc = camera_vios[index]->new_frame_->w2f(observation.point->center_w);
+        incidence.push_back(std::atan2(std::hypot(pc.x(), pc.y()), pc.z()) * 180.0 / M_PI);
+      }
+    if (!incidence.empty())
+    {
+      std::sort(incidence.begin(), incidence.end());
+      last_selected_incidence_p50 = incidence[incidence.size() / 2];
+      last_selected_incidence_p90 = incidence[std::min(incidence.size() - 1, incidence.size() * 9 / 10)];
+      last_selected_high_incidence_ratio =
+          static_cast<double>(incidence.end() - std::upper_bound(incidence.begin(), incidence.end(), 60.0)) /
+          incidence.size();
+    }
   }
 
   // One joint, guarded and transactional visual update for all selected

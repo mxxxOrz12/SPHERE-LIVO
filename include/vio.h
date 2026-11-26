@@ -179,6 +179,10 @@ public:
   std::vector<SphericalObservation> spherical_selected;
   cv::Mat spherical_gray;
   bool spherical_geometry_support_en = true;
+  // Ablation only: false linearizes photometric residuals with the pinhole
+  // projection Jacobian (f/z), ignoring the fisheye model, as FAST-LIVO2 and
+  // Omni-LIVO do. True uses the Jacobian of the actual camera projection.
+  bool fisheye_jacobian_en = true;
   bool spherical_brightness_en = true;
   double spherical_min_zncc = 0.8;
   const std::vector<PointToPlane> *spherical_plane_associations = nullptr;

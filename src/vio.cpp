@@ -235,7 +235,7 @@ void VIOManager::resetGrid()
 
 void VIOManager::computeProjectionJacobian(V3D p, MD(2, 3) & J)
 {
-  if (wide_cam)
+  if (wide_cam && fisheye_jacobian_en)
   {
     J = wide_cam->jacobianPoint(p);
     return;
@@ -250,10 +250,11 @@ void VIOManager::computeProjectionJacobian(V3D p, MD(2, 3) & J)
   Eigen::Matrix2d focal = Eigen::Matrix2d::Zero();
   focal(0, 0) = fx;
   focal(1, 1) = fy;
-  if (const auto *fisheye = dynamic_cast<const vk::EquidistantCamera *>(cam))
+  const auto *fisheye = fisheye_jacobian_en ? dynamic_cast<const vk::EquidistantCamera *>(cam) : nullptr;
+  if (fisheye)
     J = focal * fisheye->jacobian_2x2(V2D(x * z_inv, y * z_inv)) * normalized_jacobian;
   else
-    J = focal * normalized_jacobian;
+    J = focal * normalized_jacobian; // pinhole camera, or the pinhole-Jacobian ablation
 }
 
 void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointWithVar> &points,

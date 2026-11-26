@@ -1,0 +1,5 @@
+# Ablation: linearize photometric residuals with the pinhole projection
+# Jacobian (f/z), ignoring the fisheye model, as FAST-LIVO2 and Omni-LIVO do.
+# Pixel projection itself is unchanged. Requires max_incidence_deg < 90.
+innovations:
+  fisheye_jacobian: false
