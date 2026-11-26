@@ -29,29 +29,15 @@ int main()
       candidates[i].camera = (i * 7 + trial) % 3;
       candidates[i].world_patch = rng() % (count * 2) + 1;
     }
-    const size_t budget = 10 + rng() % 60, minimum = 8;
-    for (size_t camera_minimum : {size_t(0), minimum})
-    {
-      const auto selected = selectSphericalInformation(candidates, budget, 3, camera_minimum);
-      std::set<size_t> indices(selected.begin(), selected.end()), patches;
-      for (size_t i : selected) patches.insert(candidates[i].world_patch);
-      if (selected.size() > budget || indices.size() != selected.size() || patches.size() != selected.size())
-      { ++failures; std::printf("FAIL: budget or one-observation-per-patch violated\n"); }
-      if (!camera_minimum || selected.size() == budget) continue;
-      // With budget left, each camera reaches the minimum unless its remaining
-      // candidates only observe patches already taken by another camera.
-      for (size_t camera = 0; camera < 3; ++camera)
-      {
-        std::set<size_t> taken, own;
-        size_t picked = 0;
-        for (size_t i : selected)
-          if (candidates[i].camera == camera) ++picked; else taken.insert(candidates[i].world_patch);
-        for (const auto &candidate : candidates)
-          if (candidate.camera == camera && !taken.count(candidate.world_patch)) own.insert(candidate.world_patch);
-        if (picked < std::min(minimum, own.size()))
-        { ++failures; std::printf("FAIL: camera %zu got %zu < minimum\n", camera, picked); }
-      }
-    }
+    const size_t budget = 10 + rng() % 60, camera_limit = 1 + rng() % 3;
+    const auto selected = selectSphericalInformation(candidates, budget, camera_limit);
+    std::set<size_t> indices(selected.begin(), selected.end()), patches, cameras;
+    for (size_t i : selected) { patches.insert(candidates[i].world_patch); cameras.insert(candidates[i].camera); }
+    if (selected.size() > budget || indices.size() != selected.size() || patches.size() != selected.size() ||
+        cameras.size() > camera_limit)
+    { ++failures; std::printf("FAIL: budget, one observation per patch or camera limit violated\n"); }
+    if (selected != selectSphericalInformation(candidates, budget, camera_limit))
+    { ++failures; std::printf("FAIL: selection is not deterministic\n"); }
   }
   if (failures) { std::printf("%d check(s) failed\n", failures); return EXIT_FAILURE; }
   std::printf("all information selector checks passed\n");

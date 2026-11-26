@@ -3,7 +3,9 @@
 SPHERE-LIVO extends FAST-LIVO2 with separate camera models, image frames and
 extrinsics for synchronized equidistant fisheye cameras. It supports raw and
 JPEG-compressed ROS images. `multi_fisheye/frame_stride` samples complete rig
-groups, rather than sampling each camera independently.
+groups, rather than sampling each camera independently; `multi_fisheye/frame_phase`
+(0 .. stride-1, default 0) chooses which group of each stride is kept, so that
+repeated runs can use different but equally valid image subsets.
 
 ## Calibration
 
@@ -13,7 +15,7 @@ invalid. `Rcl` is a row-major rotation and `Pcl` is a translation mapping LiDAR
 coordinates into camera coordinates. These are not IMU-to-camera transforms.
 
 `cam_model: EquidistantCamera` uses the vikit model and expects a calibrated field
-of view below 180 degrees. Camera timestamps
+of view below 180 degrees (see below for wider lenses). Camera timestamps
 must share a clock; the single global image offset cannot correct independent
 camera clock offsets. Fixed camera exposure and synchronized global-shutter
 images are recommended. The inherited single exposure state is disabled in
@@ -25,9 +27,9 @@ roslaunch fast_livo mapping_multifisheye.launch \
   rig_config:=/absolute/path/to/rig.yaml
 ```
 
-This generic launch loads the supplied configuration. Enable
-`innovations/spherical_patch` explicitly for SPHERE-LIVO. For Oxford Spires,
-`mapping_sphere_oxford.launch` loads the complete current preset directly.
+The launch file loads the LiDAR and rig files, then the shared method
+configuration `config/sphere_method.yaml`. Keep method parameters out of the rig
+file; pass `ablation:=<name>` to overlay a file from `config/ablation`.
 
 ## Lenses wider than 180 degrees
 
@@ -41,40 +43,44 @@ do not touch the black border.
 This model (`include/wide_fisheye_camera.h`) projects with
 `theta = atan2(sqrt(x^2 + y^2), z)` and back-projects to unit bearings, so rays
 behind the image plane are valid. In the spherical path, visibility becomes
-"range > 0.2 m and inside the incidence cone" instead of "depth z > 0.2 m", and
-the projection Jacobian is taken with respect to the 3D point directly. For rays
-in front of the camera it produces the same pixels as `EquidistantCamera`; with
-`EquidistantCamera` the code path is unchanged.
+"range > kMinDepth and inside the incidence cone" instead of "depth z > kMinDepth",
+and the projection Jacobian is taken with respect to the 3D point directly. For
+rays in front of the camera it produces the same pixels as `EquidistantCamera`;
+with `EquidistantCamera` the code path is unchanged.
 
-Limits: spherical patch mode only (the legacy affine-warp path is rejected at
-startup); the polynomial must be strictly increasing up to `max_incidence_deg`
-(checked at startup); there is no vignetting model, which matters more at the
-edge of very wide lenses. `test/test_wide_fisheye_camera.cpp` checks agreement
-with the legacy model, round trips and the Jacobian up to 105 degrees.
+Limits: spherical patch mode only (rejected at startup otherwise); the polynomial
+must be strictly increasing up to `max_incidence_deg` (checked at startup); there
+is no vignetting model. `test/test_wide_fisheye_camera.cpp` checks agreement with
+the vikit model, round trips and the Jacobian up to 105 degrees.
 
-## Method switches
+## Local LiDAR map
 
-- `spherical_patch`: enables the spherical visual update.
-- `information_selection`: uses the weak LiDAR translation direction to score
-  visual candidates; disabling it uses texture-based ranking.
-- `shared_spherical_map`: allows cameras to observe common world-anchored patches.
-- `joint_fixed_budget`: accumulates selected camera observations in one visual
-  update, with configurable active-camera and patch limits.
-- `spherical_map_max_points`, `spherical_probe_budget`, `total_patch_budget`:
-  control map size, candidate probing and selected observations.
-- `spherical_shortlist_per_camera`, `spherical_pool_size`: candidates kept per
-  camera and in the global pool before incremental selection (default 120, 360).
-- `spherical_min_patches_per_camera`: per-camera minimum granted before the
-  global greedy selection (default 0).
-- `spherical_chi2_gate`, `spherical_max_correction_m`,
-  `spherical_max_correction_deg`: reject a visual correction that is implausible
-  under the LIO prior (default 0, disabled).
-- `multi_fisheye/frame_phase`: which group of every `frame_stride` groups is
-  used (default 0); different phases serve as seeds.
-- `local_map/half_map_size_m`: local LiDAR map half size in meters. The legacy
-  `half_map_size` counts voxels (FAST-LIVO2 convention).
-- Brightness, geometry-support and update-guard options are set explicitly in
-  `config/sphere_oxford.yaml`; other combinations are experimental ablations.
+`local_map/half_map_size` follows the FAST-LIVO2 convention and counts **voxels**:
+with 0.5 m voxels, `half_map_size: 30` keeps +/-15 m. Set
+`local_map/half_map_size_m` to give the half size in meters instead (it overrides
+`half_map_size`). Omni-LIVO reads its `half_map_size` in meters, so comparisons
+must use `half_map_size_m` with the same value.
+
+## Method parameters
+
+`config/sphere_method.yaml` is the same for every dataset:
+
+- `spherical_patch`: the spherical joint update (false: per-camera FAST-LIVO2).
+- `shared_spherical_map`, `spherical_geometry_support`,
+  `spherical_shared_brightness`, `information_selection`: one switch per
+  contribution, all true for SPHERE-LIVO and used only for ablations.
+- `spherical_min_zncc`, `max_active_cameras`, `total_patch_budget`,
+  `spherical_map_max_points`: correspondence gate, cameras and observations per
+  update, and map size.
+- `vio/img_point_cov`, `vio/patch_size`, `vio/max_iterations`: photometric noise,
+  patch size and iterations of the joint update.
+
+Everything else is fixed in `include/sphere_constants.h` or derived from the
+budget: the selection shortlist is three candidates per budgeted observation and
+each camera inserts a quarter of the budget into the map per frame. The Huber
+threshold (20), brightness bias prior variance (100) and insertion texture
+threshold (100) are fixed intensities and deliberately do not follow
+`vio/img_point_cov`.
 
 Patch rays intersect local LiDAR planes to form surface samples. Candidate
 matching and photometric gates reject unsuitable observations. The budgets limit

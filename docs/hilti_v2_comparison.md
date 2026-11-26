@@ -1,5 +1,7 @@
 # SPHERE-LIVO v2 与 Omni-LIVO：Hilti 2022 九序列对比任务书
 
+> **历史文档**：该实验已于 2026-11-26 完成。结论是采用 V1-map，V2 不采用。合并精简分支后，`config/hilti_v2_overlay.yaml` 和 V2 用到的参数（短名单、候选池、每相机保底、修正门限、金字塔）已经删除；V1-map 的方法参数写入了 `config/sphere_method.yaml`。
+
 > 交给执行实验的智能体（下称"执行者"）。
 > 代码版本：分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交（下称"v2 提交"）。**必须从该提交编译**，不要叠加你们本地为 E2b 做的 `spherical_patch_angular_scale` 改动。
 > 配置：`config/hilti_v2_overlay.yaml`（在现有 Hilti 预设之上覆盖的键）。

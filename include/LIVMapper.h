@@ -80,62 +80,27 @@ public:
   double camera_sync_tolerance = 0.005;
   bool compressed_images = false;
   int camera_frame_stride = 1;
+  // Which group of every frame_stride groups is kept (0 .. stride-1); distinct
+  // phases give disjoint image subsets and serve as seeds for repeated runs.
+  int camera_frame_phase = 0;
+  // SPHERE-LIVO method parameters (config/sphere_method.yaml). Defaults are
+  // the method as published; the four switches exist only for ablations.
   bool spherical_patch_en = false;
   bool shared_spherical_map_en = true;
+  bool spherical_geometry_support_en = true;
+  bool spherical_brightness_en = true;
   bool information_selection_en = true;
-  bool joint_fixed_budget_en = true;
-  bool spherical_affine_en = true;
-  bool spherical_spatial_diversity_en = false;
-  bool spherical_marginalize_affine_en = false;
-  bool spherical_prefilter_zncc_en = false;
-  int spherical_pyramid_levels = 1;
-  bool spherical_camera_affine_en = false;
-  bool spherical_effective_information_en = false;
-  bool spherical_gain_only_en = false;
-  bool spherical_plane_anchor_en = false;
-  bool spherical_plane_refinement_en = false;
-  bool adaptive_camera_budget_en = false;
-  bool spherical_reference_refresh_en = false;
-  bool spherical_posterior_information_en = false;
-  bool spherical_transactional_update_en = false;
-  bool spherical_temporal_retrieval_en = false;
-  bool spherical_descent_guard_en = false;
-  bool spherical_incremental_information_en = false;
-  bool spherical_shared_brightness_en = false;
-  bool spherical_local_brightness_en = false;
-  bool spherical_bounded_brightness_en = false;
-  std::string last_spherical_brightness_gains;
-  std::string last_spherical_brightness_biases;
-  bool spherical_geometry_support_en = false;
-  double spherical_min_zncc = -1.0;
+  double spherical_min_zncc = 0.8;
   int max_active_cameras = 2;
   int total_patch_budget = 120;
-  int map_insert_budget_per_camera = 30;
-  int spherical_probe_budget = 2048;
-  int joint_max_iterations = 3;
   int spherical_map_max_points = 15000;
-  // Candidate shortlist per camera and global pool for incremental selection
-  // (previously fixed at 120 and 360), and a per-camera minimum (0 = none).
-  int spherical_shortlist_per_camera = 120;
-  int spherical_pool_size = 360;
-  int spherical_min_patches_per_camera = 0;
-  // Reject a committed visual correction whose Mahalanobis distance under the
-  // LIO prior (6-DoF pose block) exceeds this value, or whose translation or
-  // rotation exceeds the limits. Zero disables each check.
-  double spherical_chi2_gate = 0.0;
-  double spherical_max_correction_m = 0.0;
-  double spherical_max_correction_deg = 0.0;
-  int last_visual_chi2_rejections = 0;
-  double last_visual_correction_chi2 = -1.0;
-  // Which group of every frame_stride groups is kept (0 .. stride-1).
-  int camera_frame_phase = 0;
+  std::string last_spherical_brightness_gains;
+  std::string last_spherical_brightness_biases;
   int last_selected_spherical_patches = 0;
   int last_accepted_spherical_patches = 0;
-  int last_refreshed_spherical_patches = 0;
   int last_temporal_selected_spherical_patches = 0;
   int last_active_spherical_cameras = 0;
   std::string last_active_camera_ids;
-  std::string last_camera_scores;
   std::string last_camera_quotas;
   double last_lidar_weak_ratio = -1.0;
   int last_visual_guard_accepted_steps = 0;
@@ -143,11 +108,9 @@ public:
   int last_visual_guard_backtracks = 0;
   double last_visual_guard_initial_cost = -1.0;
   double last_visual_guard_final_cost = -1.0;
-  std::string last_visual_guard_status = "disabled";
+  std::string last_visual_guard_status = "prior_kept";
   int last_incremental_pool_size = 0;
-  int last_unique_world_patches = 0;
-  int last_geometry_fine_rejections = 0;
-  int last_geometry_coarse_rejections = 0;
+  int last_geometry_rejections = 0;
   int last_brightness_fit_rejections = 0, last_brightness_bound_fits = 0;
   std::vector<std::string> camera_topics;
   std::vector<std::vector<double>> camera_extrinsics_R;
