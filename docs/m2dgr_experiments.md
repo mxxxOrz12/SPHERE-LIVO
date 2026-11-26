@@ -10,7 +10,7 @@
 
 M2DGR 的环视鱼眼标称 190°，画面四角的入射角超过 90°。本任务回答三个问题：
 
-1. **能否跑通**：SPHERE-LIVO 在一个新的地面机器人平台（5 台环视鱼眼 + VLP-32C + 消费级 IMU）上是否稳定。
+1. **能否跑通**：SPHERE-LIVO 在一个新的地面机器人平台（4 台环视鱼眼 + VLP-32C + 消费级 IMU）上是否稳定。
 2. **大视场有没有用**：把视场限制在 180° 以内（`max_incidence_deg: 85`）和用满视场（`95`）相比，精度和可用补丁数有什么差别。这是 SPHERE 相对 Omni-LIVO 的核心卖点：基于图像平面变换的方法用不了超过 180° 的部分。
 3. **和 Omni-LIVO 比**：同样的相机、LiDAR 和 IMU 设置下的精度。
 
@@ -41,13 +41,22 @@ M2DGR 的环视鱼眼标称 190°，画面四角的入射角超过 90°。本任
 | backright | 166° | 118° | — | > 170° |
 | backleft | — | — | — | **约 77°** |
 
-**backleft 不使用**：它的多项式在约 77° 之后折回，`WideFisheyeCamera` 设 `max_incidence_deg > 77` 会在启动时被拒绝；Omni 用的 vikit 等距模型不做这项检查，77°–90° 之间会悄悄投影错。为了两方法公平，统一只用 **left、right、midleft、midright、backright 五台**。
+### 1.2 使用的相机：4 台
 
-### 1.2 外参换算（按"标定矩阵为相机 → LiDAR"理解）
+**只使用这 4 个话题：`/camera/left`、`/camera/third`、`/camera/fourth`、`/camera/fifth`**（均为 `/image_raw/compressed`），两方法相同。
+
+`left` 对应标定名 left（朝前）。`third`、`fourth`、`fifth` 各对应哪个标定名，官方没有说明，由阶段 A3 确定。
+
+**backleft 的特殊情况**：它的多项式在约 77° 之后折回。如果 A3 发现这 4 个话题中有一个对应 backleft：
+- SPHERE 中该相机在 W85、W95 两档都设 `max_incidence_deg: 75`（`WideFisheyeCamera` 设得更大会在启动时被拒绝），其余相机按档位设置；
+- Omni 用的 vikit 等距模型不做这项检查，77°–90° 之间会悄悄投影错。照常运行，但在报告中注明这台相机的风险。
+- 在阶段 A 报告中明确写出这一点。
+
+### 1.3 外参换算（按"标定矩阵为相机 → LiDAR"理解）
 
 标定文件里每台相机给的是 4×4 矩阵 `[R | t]`。按"把相机坐标系下的点变换到 LiDAR 坐标系"理解，六台相机的光轴方向是：left、right 朝前（+X），midleft 朝左（+Y），midright 朝右（−Y），backleft、backright 朝后（−X），各相机位于 LiDAR 下方约 17 cm。这个布局合理，所以采用这种理解。
 
-SPHERE 和 Omni 配置里的 `Rcl`、`Pcl` 是 **LiDAR → 相机**，需要求逆：`Rcl = Rᵀ`，`Pcl = −Rᵀ·t`。按此算出（行优先）：
+SPHERE 和 Omni 配置里的 `Rcl`、`Pcl` 是 **LiDAR → 相机**，需要求逆：`Rcl = Rᵀ`，`Pcl = −Rᵀ·t`。按此算出全部 6 台（行优先），A3 确定对应关系后从中取 4 台：
 
 | 相机 | Rcl | Pcl / m |
 |---|---|---|
@@ -55,6 +64,7 @@ SPHERE 和 Omni 配置里的 `Rcl`、`Pcl` 是 **LiDAR → 相机**，需要求�
 | right | `[0,-1,0, 0,0,-1, 1,0,0]` | `[-0.16025, -0.16724, -0.24201]` |
 | midleft | `[1,0,0, 0,0,-1, 0,1,0]` | `[-0.00109, -0.16718, -0.16004]` |
 | midright | `[-1,0,0, 0,0,-1, 0,-1,0]` | `[0.00021, -0.16674, -0.16013]` |
+| backleft | `[0,1,0, 0,0,-1, -1,0,0]` | `[-0.16031, -0.16715, -0.24175]` |
 | backright | `[0,1,0, 0,0,-1, -1,0,0]` | `[0.16037, -0.16689, -0.24313]` |
 
 注意：这些旋转矩阵是整数（0、±1），更像设计值而不是标定值。**必须用第 3 节的投影检查确认对得上**。
@@ -105,15 +115,15 @@ IMU 外参：标定文件中 Handsfree IMU 为 `[I | (-0.27255, 0.00053, -0.1795
 
 ### A3. 话题与相机的对应关系
 
-官方只写了话题名 `left`、`right`、`third` 到 `sixth`，没有说明 `third` 到 `sixth` 各对应哪一台。
+官方只写了话题名 `left`、`right`、`third` 到 `sixth`，没有说明 `third` 到 `sixth` 各对应哪一台。本实验只用 `left`、`third`、`fourth`、`fifth`。
 
-做法：每个话题取同一时刻的一帧，用第 1.2 节的 5 组外参把同一时刻的 LiDAR 点投影上去（按深度着色），确定每个话题对应的标定名。产出一张对应表，以及每台相机一张叠加图（放进附录）。
+做法：这 4 个话题各取同一时刻的一帧，用第 1.3 节的 6 组外参分别把同一时刻的 LiDAR 点投影上去（按深度着色），对得上的那组就是该话题的标定名。产出一张对应表（话题 → 标定名 → 朝向），以及每台相机一张叠加图（放进附录）。同时说明这 4 台相机合起来的水平覆盖范围。
 
 **判读**：LiDAR 点与图像边缘（墙角、门框、柱子）偏差在几个像素以内即可接受。偏差明显或方向不对时停下来汇报，不要自行调外参。
 
 ### A4. 时间同步
 
-- 统计同一时刻 5 台相机的时间戳最大差（P50/P95/最大值），据此设置 `multi_fisheye/sync_tolerance`（取 P95 的 2 倍，至少 5 ms）；
+- 统计同一时刻 4 台相机的时间戳最大差（P50/P95/最大值），据此设置 `multi_fisheye/sync_tolerance`（取 P95 的 2 倍，至少 5 ms）；
 - 粗查相机、LiDAR、IMU 之间的时间偏移：如果 LiDAR-IMU 时间差在 10 ms 以上，汇报。
 
 ### A5. 真值参考点
@@ -136,13 +146,13 @@ GT 是 TUM 格式。不同真值系统测的是机器人上不同的点：
 | LiDAR | `lidar_type: 2`（Velodyne），`scan_line: 32`，`preprocess/timestamp_unit` 按 A2 结果设置（0 秒，1 毫秒，2 微秒，3 纳秒；默认 2） |
 | IMU | `/handsfree/imu`；`extrinsic_T: [0.27255, -0.00053, 0.17954]`，`extrinsic_R` 为单位阵 |
 | 局部地图 | `map_sliding_en: true`，`half_map_size_m: 30` |
-| 相机 | `multi_fisheye`：`camera_count: 5`（left、right、midleft、midright、backright），`compressed_images: true`，每台 `scale: 0.5`（处理分辨率 640×512），`sync_tolerance` 按 A4，`frame_stride: 2`（15 Hz → 7.5 Hz） |
+| 相机 | `multi_fisheye`：`camera_count: 4`（话题 left、third、fourth、fifth，内参和外参按 A3 的对应表），`compressed_images: true`，每台 `scale: 0.5`（处理分辨率 640×512），`sync_tolerance` 按 A4，`frame_stride: 2`（15 Hz → 7.5 Hz） |
 
 `preprocess/timestamp_unit` 是本次新增参数，只影响 Velodyne 点云（`lidar_type: 2`）。如果 A2 发现 `time` 字段是秒而沿用默认值 2，点云去畸变会基本失效，扫描结束时间也会算错。
 
 ### B2. 三档相机模型
 
-| 档位 | 五台相机的 `cam_model` | 说明 |
+| 档位 | 四台相机的 `cam_model` | 说明 |
 |---|---|---|
 | **E** | `EquidistantCamera` | 原 vikit 模型 |
 | **W85** | `WideFisheyeCamera`，`max_incidence_deg: 85` | 视场限制在 170° 以内 |
@@ -164,9 +174,9 @@ GT 是 TUM 格式。不同真值系统测的是机器人上不同的点：
 ### B4. Omni-LIVO 配置 `config/m2dgr/m2dgr_omni.yaml`
 
 - LiDAR、IMU、局部地图参数与 B3 冻结值完全相同；
-- 同样 5 台相机，`EquidistantCamera`，相同内参、`scale: 0.5`、相同 `Rcl`/`Pcl`；
+- 同样 4 台相机，`EquidistantCamera`，相同内参、`scale: 0.5`、相同 `Rcl`/`Pcl`；
 - 视觉参数沿用 Hilti 实验中的 Omni 配置；
-- Omni 只接收原始图像：用 `image_transport republish compressed raw` 为 5 个话题各起一个解压节点；
+- Omni 只接收原始图像：用 `image_transport republish compressed raw` 为 4 个话题各起一个解压节点；
 - 取帧（每 2 组取 1 组）由公共外部节点完成，两方法使用同一份图像组。
 
 ---
