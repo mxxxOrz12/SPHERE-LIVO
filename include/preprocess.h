@@ -166,6 +166,9 @@ public:
   int lidar_type, point_filter_num, N_SCANS;
   
   double blind, blind_sqr;
+  // Units of the Velodyne per-point `time` field per millisecond: 1000 for
+  // microseconds (default, original behaviour), 1 for ms, 0.001 for seconds.
+  double velodyne_time_per_ms = 1000.0;
   bool feature_enabled, given_offset_time;
   ros::Publisher pub_full, pub_surf, pub_corn;
 

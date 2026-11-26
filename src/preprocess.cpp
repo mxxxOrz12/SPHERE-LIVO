@@ -399,7 +399,7 @@ void Preprocess::velodyne_handler(const sensor_msgs::PointCloud2::ConstPtr &msg)
       added_pt.y = pl_orig.points[i].y;
       added_pt.z = pl_orig.points[i].z;
       added_pt.intensity = pl_orig.points[i].intensity;
-      added_pt.curvature = pl_orig.points[i].time / 1000.0; // units: ms
+      added_pt.curvature = pl_orig.points[i].time / velodyne_time_per_ms; // units: ms
 
       if (!given_offset_time)
       {
@@ -462,7 +462,7 @@ void Preprocess::velodyne_handler(const sensor_msgs::PointCloud2::ConstPtr &msg)
       added_pt.y = pl_orig.points[i].y;
       added_pt.z = pl_orig.points[i].z;
       added_pt.intensity = pl_orig.points[i].intensity;
-      added_pt.curvature = pl_orig.points[i].time / 1000.0;
+      added_pt.curvature = pl_orig.points[i].time / velodyne_time_per_ms;
 
       if (!given_offset_time)
       {

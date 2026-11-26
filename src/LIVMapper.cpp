@@ -208,6 +208,15 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<int>("preprocess/lidar_type", p_pre->lidar_type, AVIA);
   nh.param<int>("preprocess/scan_line", p_pre->N_SCANS, 6);
   nh.param<int>("preprocess/point_filter_num", p_pre->point_filter_num, 3);
+  {
+    // Unit of the Velodyne per-point time field: 0 s, 1 ms, 2 us (default), 3 ns.
+    int timestamp_unit = 2;
+    nh.param<int>("preprocess/timestamp_unit", timestamp_unit, 2);
+    static const double per_ms[] = {1e-3, 1.0, 1e3, 1e6};
+    if (timestamp_unit < 0 || timestamp_unit > 3)
+      throw std::runtime_error("preprocess/timestamp_unit must be 0 (s), 1 (ms), 2 (us) or 3 (ns)");
+    p_pre->velodyne_time_per_ms = per_ms[timestamp_unit];
+  }
   nh.param<bool>("preprocess/feature_extract_enabled", p_pre->feature_enabled, false);
 
   nh.param<int>("pcd_save/interval", pcd_save_interval, -1);

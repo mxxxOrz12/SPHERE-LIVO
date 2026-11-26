@@ -1,0 +1,213 @@
+# SPHERE-LIVO 在 M2DGR 上的实验任务书
+
+> 交给执行实验的智能体（下称"执行者"）。
+> 代码：SPHERE-LIVO 分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交。**先完成 `docs/gpt_prompt_merge_check.md` 的合并验证**，回归通过后再开始本任务。
+> 报告写法遵守 `docs/skills/experiment-report/SKILL.md`。
+
+---
+
+## 0. 目的
+
+M2DGR 的环视鱼眼标称 190°，画面四角的入射角超过 90°。本任务回答三个问题：
+
+1. **能否跑通**：SPHERE-LIVO 在一个新的地面机器人平台（5 台环视鱼眼 + VLP-32C + 消费级 IMU）上是否稳定。
+2. **大视场有没有用**：把视场限制在 180° 以内（`max_incidence_deg: 85`）和用满视场（`95`）相比，精度和可用补丁数有什么差别。这是 SPHERE 相对 Omni-LIVO 的核心卖点：基于图像平面变换的方法用不了超过 180° 的部分。
+3. **和 Omni-LIVO 比**：同样的相机、LiDAR 和 IMU 设置下的精度。
+
+---
+
+## 1. 数据集要点
+
+来源：<https://github.com/SJTU-VISYS/M2DGR>（README 和 `calib/calibration_results.txt`）。
+
+| 项目 | 内容 |
+|---|---|
+| 环视鱼眼 | 6 台 FLIR CM3-U3-13Y3C-CS，彩色，1280×1024，15 Hz，标称 190° |
+| 朝天鱼眼 | `/camera/head`：**不使用**（外参标注 "to be changed"，按矩阵算出来朝下，与"朝天"矛盾；畸变多项式只单调到约 90°） |
+| 图像话题 | `/camera/left`、`/right`、`/third`、`/fourth`、`/fifth`、`/sixth` 下的 `/image_raw/compressed`（JPEG） |
+| 相机模型 | 每台 4 个畸变系数，用 OpenCV（Kannala-Brandt）标定，与 SPHERE 的 k1–k4 相同 |
+| LiDAR | Velodyne VLP-32C，10 Hz，`/velodyne_points`；每个点有 `time` 字段（LIO-SAM 配置按秒读取） |
+| IMU | Handsfree A9，150 Hz，`/handsfree/imu`（M2DGR 官方 LIO-SAM 配置用的就是它） |
+| 真值 | 仓库 `GT/` 下的 TUM 文件。room 系列：Vicon 动捕；hall、door、lift：Leica 激光跟踪仪；gate、street、walk、circle：RTK/INS |
+
+### 1.1 按标定参数算出的视场（1280×1024，未缩放）
+
+| 相机（标定名） | 水平 FOV | 垂直 FOV | 画面四角最大入射角 | 畸变多项式单调到 |
+|---|---:|---:|---:|---:|
+| left | 162° | 119° | 100° | > 170° |
+| right | 161° | 119° | 97° | > 170° |
+| midleft | 162° | 119° | 101° | > 170° |
+| midright | 162° | 120° | 99° | > 170° |
+| backright | 166° | 118° | — | > 170° |
+| backleft | — | — | — | **约 77°** |
+
+**backleft 不使用**：它的多项式在约 77° 之后折回，`WideFisheyeCamera` 设 `max_incidence_deg > 77` 会在启动时被拒绝；Omni 用的 vikit 等距模型不做这项检查，77°–90° 之间会悄悄投影错。为了两方法公平，统一只用 **left、right、midleft、midright、backright 五台**。
+
+### 1.2 外参换算（按"标定矩阵为相机 → LiDAR"理解）
+
+标定文件里每台相机给的是 4×4 矩阵 `[R | t]`。按"把相机坐标系下的点变换到 LiDAR 坐标系"理解，六台相机的光轴方向是：left、right 朝前（+X），midleft 朝左（+Y），midright 朝右（−Y），backleft、backright 朝后（−X），各相机位于 LiDAR 下方约 17 cm。这个布局合理，所以采用这种理解。
+
+SPHERE 和 Omni 配置里的 `Rcl`、`Pcl` 是 **LiDAR → 相机**，需要求逆：`Rcl = Rᵀ`，`Pcl = −Rᵀ·t`。按此算出（行优先）：
+
+| 相机 | Rcl | Pcl / m |
+|---|---|---|
+| left | `[0,-1,0, 0,0,-1, 1,0,0]` | `[0.16123, -0.16711, -0.24221]` |
+| right | `[0,-1,0, 0,0,-1, 1,0,0]` | `[-0.16025, -0.16724, -0.24201]` |
+| midleft | `[1,0,0, 0,0,-1, 0,1,0]` | `[-0.00109, -0.16718, -0.16004]` |
+| midright | `[-1,0,0, 0,0,-1, 0,-1,0]` | `[0.00021, -0.16674, -0.16013]` |
+| backright | `[0,1,0, 0,0,-1, -1,0,0]` | `[0.16037, -0.16689, -0.24313]` |
+
+注意：这些旋转矩阵是整数（0、±1），更像设计值而不是标定值。**必须用第 3 节的投影检查确认对得上**。
+
+IMU 外参：标定文件中 Handsfree IMU 为 `[I | (-0.27255, 0.00053, -0.17954)]`。FAST-LIVO2 的 `extrin_calib/extrinsic_T` 是 LiDAR 原点在 IMU 坐标系下的位置，即 **`extrinsic_T: [0.27255, -0.00053, 0.17954]`、`extrinsic_R` 为单位阵**；这与 M2DGR 官方 LIO-SAM 配置的 `extrinsicTrans` 数值一致。
+
+---
+
+## 2. 约束
+
+1. 遵守此前任务书的通用约束：统一 0.5× 回放；不开 RViz；一次只跑一个实验；每次运行新目录；保存合成后的完整配置、二进制 SHA256、提交号、轨迹、timing CSV、日志、指标。
+2. **不修改标定和真值**。外参或时间字段如有问题，汇报后由我决定，不要自行改代码。
+3. 方法参数使用 `config/sphere_method.yaml`，**不针对 M2DGR 修改**。
+4. LiDAR 和 IMU 参数两方法完全相同，只在第 4 节规定的范围内选择一次，然后冻结。
+5. 所有 M2DGR 配置文件提交到仓库 `config/m2dgr/` 下。
+
+---
+
+## 3. 阶段 A：数据准备与检查（不跑完整实验）
+
+### A1. 序列
+
+先下载 3 条短序列用于调通：`room_01`（72 s，Vicon）、`hall_02`（128 s，Leica）、`door_02`（127 s，室外进室内）。
+
+调通后再下载正式实验序列（共 9 条，约 1900 s）：
+
+| 序列 | 时长 | 真值 | 场景 |
+|---|---:|---|---|
+| room_01 | 72 s | Vicon | 室内，亮 |
+| room_03 | 128 s | Vicon | 室内，亮 |
+| room_dark_02 | 165 s | Vicon | 室内，暗（视觉退化） |
+| hall_02 | 128 s | Leica | 大厅 |
+| hall_05 | 402 s | Leica | 大厅绕圈 |
+| door_02 | 127 s | Leica | 室外进室内 |
+| gate_03 | 283 s | RTK/INS | 室外，白天 |
+| walk_01 | 291 s | RTK/INS | 室外，白天，往返 |
+| street_03 | 354 s | RTK/INS | 室外，夜间，往返 |
+
+时长取自 M2DGR README，以实际 bag 为准。磁盘不够时，先完成前 6 条。
+
+### A2. bag 内容检查
+
+对 3 条调通序列执行 `rosbag info`，并确认：
+- 各话题的消息类型和频率，与第 1 节一致；
+- `/velodyne_points` 的字段列表；取一帧，打印每个点 `time` 字段的最小值和最大值。**最大值约 0.1 说明单位是秒，约 1e5 说明是微秒**；
+- `/handsfree/imu` 静止时加速度模长约 9.8（单位 m/s²），而不是约 1（单位 g）；
+- 图像压缩格式（JPEG / PNG）。
+
+### A3. 话题与相机的对应关系
+
+官方只写了话题名 `left`、`right`、`third` 到 `sixth`，没有说明 `third` 到 `sixth` 各对应哪一台。
+
+做法：每个话题取同一时刻的一帧，用第 1.2 节的 5 组外参把同一时刻的 LiDAR 点投影上去（按深度着色），确定每个话题对应的标定名。产出一张对应表，以及每台相机一张叠加图（放进附录）。
+
+**判读**：LiDAR 点与图像边缘（墙角、门框、柱子）偏差在几个像素以内即可接受。偏差明显或方向不对时停下来汇报，不要自行调外参。
+
+### A4. 时间同步
+
+- 统计同一时刻 5 台相机的时间戳最大差（P50/P95/最大值），据此设置 `multi_fisheye/sync_tolerance`（取 P95 的 2 倍，至少 5 ms）；
+- 粗查相机、LiDAR、IMU 之间的时间偏移：如果 LiDAR-IMU 时间差在 10 ms 以上，汇报。
+
+### A5. 真值参考点
+
+GT 是 TUM 格式。不同真值系统测的是机器人上不同的点：
+- Leica 测棱镜，标定文件给了棱镜在 LiDAR 坐标系中的位置 `(-0.21374, 0.00146, 0.68356)`；
+- RTK/INS 测天线，位置为 `(-0.09825, 0.00582, 0.72673)`（对 `street`、`gate` 等以 GT 文件中实际是天线还是 INS 中心为准）；
+- Vicon 参考点未说明。
+
+评测做法：把估计的 IMU 位姿换算到对应参考点后，用 SE(3) 对齐（不拟合尺度、不调时间偏移）计算位置 ATE。Vicon 序列分别用 IMU 原点和 LiDAR 原点作为参考点各算一次，在报告中说明差异。**两方法用完全相同的评测脚本**，脚本提交到仓库 `scripts/`。
+
+---
+
+## 4. 阶段 B：配置
+
+### B1. SPHERE 传感器配置 `config/m2dgr/m2dgr_sensor.yaml`
+
+| 部分 | 设置 |
+|---|---|
+| LiDAR | `lidar_type: 2`（Velodyne），`scan_line: 32`，`preprocess/timestamp_unit` 按 A2 结果设置（0 秒，1 毫秒，2 微秒，3 纳秒；默认 2） |
+| IMU | `/handsfree/imu`；`extrinsic_T: [0.27255, -0.00053, 0.17954]`，`extrinsic_R` 为单位阵 |
+| 局部地图 | `map_sliding_en: true`，`half_map_size_m: 30` |
+| 相机 | `multi_fisheye`：`camera_count: 5`（left、right、midleft、midright、backright），`compressed_images: true`，每台 `scale: 0.5`（处理分辨率 640×512），`sync_tolerance` 按 A4，`frame_stride: 2`（15 Hz → 7.5 Hz） |
+
+`preprocess/timestamp_unit` 是本次新增参数，只影响 Velodyne 点云（`lidar_type: 2`）。如果 A2 发现 `time` 字段是秒而沿用默认值 2，点云去畸变会基本失效，扫描结束时间也会算错。
+
+### B2. 三档相机模型
+
+| 档位 | 五台相机的 `cam_model` | 说明 |
+|---|---|---|
+| **E** | `EquidistantCamera` | 原 vikit 模型 |
+| **W85** | `WideFisheyeCamera`，`max_incidence_deg: 85` | 视场限制在 170° 以内 |
+| **W95** | `WideFisheyeCamera`，`max_incidence_deg: 95` | 用满标称 190° |
+
+先在 `room_01` 相位 0 上比较 E 和 W85：两者应非常接近（入射角 85° 以内时像素投影一致，差别只来自可见性判断）。
+
+### B3. LiDAR/IMU 参数的选择（只做一次）
+
+起点：Hilti V1-map 的 LiDAR/IMU 参数（`voxel_size: 0.5`，`max_points_num: 100`，`filter_size_surf: 0.2`，`acc_cov: 0.6`，`gyr_cov: 0.001`）。Handsfree A9 是消费级 IMU，Hilti 的 IMU 噪声参数可能不适用。
+
+做法：只在 `room_01` 和 `hall_02` 上跑 SPHERE 的 LIO-only，候选范围限定为：
+- `filter_size_surf` ∈ {0.2, 0.4}；
+- (`acc_cov`, `gyr_cov`) ∈ {(0.6, 0.001), (0.1, 0.1), (1.0, 0.01)}；
+- `preprocess/blind`：按 A2 中机器人自身遮挡的点云范围设置一次。
+
+选两条序列 ATE 之和最小的一组，冻结后两方法共用，后续不再调整。
+
+### B4. Omni-LIVO 配置 `config/m2dgr/m2dgr_omni.yaml`
+
+- LiDAR、IMU、局部地图参数与 B3 冻结值完全相同；
+- 同样 5 台相机，`EquidistantCamera`，相同内参、`scale: 0.5`、相同 `Rcl`/`Pcl`；
+- 视觉参数沿用 Hilti 实验中的 Omni 配置；
+- Omni 只接收原始图像：用 `image_transport republish compressed raw` 为 5 个话题各起一个解压节点；
+- 取帧（每 2 组取 1 组）由公共外部节点完成，两方法使用同一份图像组。
+
+---
+
+## 5. 阶段 C：正式实验
+
+对第 A1 节的 9 条序列：
+
+| 档位 | 相位 | 次数 |
+|---|---|---:|
+| S-LIO（SPHERE，`img_en: 0`） | — | 1 |
+| O-LIO（Omni，`img_en: 0`） | — | 1 |
+| W85 | 0、1 | 2 |
+| W95 | 0、1 | 2 |
+| Omni | 0、1 | 2 |
+
+共 9 × 8 = 72 次。另外，B2 中的 E 档只在 `room_01`、`hall_02` 上跑相位 0。
+
+顺序：先 6 条室内序列（room、hall、door），再 3 条室外序列。每完成 3 条序列更新一次报告。
+
+---
+
+## 6. 汇报内容
+
+报告写法遵守 `docs/skills/experiment-report/SKILL.md`。正文必须回答第 0 节的三个问题，主要内容：
+
+1. **阶段 A 的结论**：时间字段单位、话题对应表、外参投影是否对得上、同步统计、真值参考点的处理方式。
+2. **主表**：每条序列的 S-LIO、W85、W95、O-LIO、Omni（W85、W95、Omni 写两个相位的均值，并给出两个相位的值）。
+3. **大视场的作用**：W95 − W85 的逐序列差值；两档被接受补丁数的中位数和第 90 百分位；视觉更新被接受的比例。
+4. **视觉贡献**：每档 LIVO 减去对应 LIO-only。
+5. **运行情况**：覆盖检查、最大位姿间隔、每帧视觉耗时 P95、mapper 内存峰值（1 s 采样）。
+
+判定规则（每档只有 2 个相位）：两个相位方向一致，且均值差至少为基线误差的 5% 和 2 mm 中的较大者，才写"更好"或"更差"，否则写"相当"。
+
+---
+
+## 7. 什么情况下停下来汇报
+
+- 外参投影明显对不上，或话题对应关系无法确定；
+- `time` 字段单位与预期不符，或者设了 `timestamp_unit` 之后 LIO-only 仍然明显发散；
+- 任一档在调通序列上覆盖检查不通过；
+- E 与 W85 在 `room_01` 上差异超过 5%。
+
+停下时给出现象、相关日志和你的判断，不要自行修改代码或标定继续。
