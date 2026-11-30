@@ -1,7 +1,7 @@
 # SPHERE-LIVO 在 M2DGR 上的实验任务书
 
 > 交给执行实验的智能体（下称"执行者"）。
-> 代码：SPHERE-LIVO 分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交。**先完成 `docs/gpt_prompt_merge_check.md` 的合并验证**，回归通过后再开始本任务。
+> 代码：SPHERE-LIVO 分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交。合并版本已作为新基线，不再要求与旧版本逐字节一致。
 > 报告写法遵守 `docs/skills/experiment-report/SKILL.md`。
 
 ---

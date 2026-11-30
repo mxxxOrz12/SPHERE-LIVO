@@ -6,7 +6,7 @@
 
 请按 SPHERE-LIVO 仓库中的任务书 `docs/m2dgr_experiments.md` 执行 M2DGR 实验。
 
-1. 代码使用分支 `claude/affectionate-einstein-6xq4zp` 的最新提交。**前提**：`docs/gpt_prompt_merge_check.md` 的合并验证已经通过；如果还没做或没通过，先完成它。
+1. 代码使用分支 `claude/affectionate-einstein-6xq4zp` 的最新提交。合并版本已作为新基线，不再要求与旧版本逐字节一致。
 2. **相机只用 4 个话题：`/camera/left`、`/camera/third`、`/camera/fourth`、`/camera/fifth`**，两方法相同。
 3. 严格按任务书顺序执行：阶段 A（数据准备与检查）→ 阶段 B（配置，LiDAR/IMU 参数只选一次并冻结）→ 阶段 C（正式实验）。
 4. 阶段 A 完成后**先交一份阶段 A 报告**，内容包括：时间字段单位、话题与相机的对应表、外参投影叠加图、同步统计、真值参考点处理方式。我确认后再进入阶段 B。

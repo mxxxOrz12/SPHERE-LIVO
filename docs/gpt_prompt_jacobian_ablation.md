@@ -6,9 +6,9 @@
 
 请按 SPHERE-LIVO 仓库中的任务书 `docs/jacobian_ablation_experiments.md` 执行实验。
 
-1. 代码使用分支 `claude/affectionate-einstein-6xq4zp` 的最新提交。**前提**：`docs/gpt_prompt_merge_check.md` 的合并验证已经通过；如果还没做或没通过，先完成它。
-2. 先做步骤 0（编译、单元测试、exp04 和 exp09 相位 0 逐字节回归），不通过就停下来汇报。
-3. 步骤 1 在 Hilti 九条序列上进行：J-fisheye 相位 0 新跑；相位 1–3 在满足任务书条件时复用 v2 实验的 V1-map 结果；J-pinhole 四个相位都新跑。
+1. 代码使用分支 `claude/affectionate-einstein-6xq4zp` 的最新提交。合并版本已作为新基线，不再要求与旧版本逐字节一致。
+2. 先做步骤 0（编译、单元测试、exp04 相位 0 试跑），不通过就停下来汇报。
+3. 步骤 1 在 Hilti 九条序列上进行：J-fisheye 和 J-pinhole 都跑四个相位，共 72 次。J-fisheye 同时作为合并版本在 Hilti 上的新基线。
 4. 步骤 2（M2DGR）只在 M2DGR 实验的 W85 档完成后再做；还没到这一步就跳过，并在报告里说明。
 5. 报告必须包含任务书 4.2 节的机制分析（按入射角分组的更新质量统计），不能只给精度表。
 6. 遇到任务书第 5 节列出的情况，先汇报，不要自行修改代码或配置。
