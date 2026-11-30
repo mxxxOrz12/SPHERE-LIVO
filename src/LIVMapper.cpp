@@ -82,12 +82,14 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<int>("innovations/total_patch_budget", total_patch_budget, 120);
   nh.param<int>("innovations/spherical_map_max_points", spherical_map_max_points, 15000);
   nh.param<bool>("innovations/fisheye_jacobian", fisheye_jacobian_en, true);
+  nh.param<bool>("innovations/multi_view_appearance", multi_view_appearance_en, false);
   {
     // Earlier experimental switches no longer exist; never ignore them silently.
     static const std::set<std::string> supported = {
         "spherical_patch", "shared_spherical_map", "spherical_geometry_support",
         "spherical_shared_brightness", "information_selection", "spherical_min_zncc",
-        "max_active_cameras", "total_patch_budget", "spherical_map_max_points", "fisheye_jacobian"};
+        "max_active_cameras", "total_patch_budget", "spherical_map_max_points", "fisheye_jacobian",
+        "multi_view_appearance"};
     XmlRpc::XmlRpcValue innovations;
     if (nh.getParam("innovations", innovations) && innovations.getType() == XmlRpc::XmlRpcValue::TypeStruct)
       for (auto it = innovations.begin(); it != innovations.end(); ++it)
@@ -307,6 +309,7 @@ void LIVMapper::initializeComponents()
     manager->spherical_map->max_points = static_cast<size_t>(spherical_map_max_points);
     manager->spherical_geometry_support_en = spherical_geometry_support_en;
     manager->fisheye_jacobian_en = fisheye_jacobian_en;
+    manager->multi_view_appearance_en = multi_view_appearance_en;
     manager->spherical_brightness_en = spherical_brightness_en;
     manager->spherical_min_zncc = spherical_min_zncc;
     if (i > 0 && spherical_patch_en && shared_spherical_map_en)
@@ -357,7 +360,7 @@ void LIVMapper::initializeFiles()
   if (multi_fisheye_en)
   {
     fout_vio_timing.open(std::string(ROOT_DIR) + "Log/result/" + seq_name + "_timing.csv", std::ios::out);
-    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio\n";
+    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio,appearance_writes,extra_view_ratio\n";
   }
 }
 
@@ -548,7 +551,8 @@ void LIVMapper::handleVIO()
                     << last_spherical_brightness_gains << ',' << last_spherical_brightness_biases << ','
                     << last_brightness_fit_rejections << ',' << last_brightness_bound_fits << ','
                     << last_selected_incidence_p50 << ',' << last_selected_incidence_p90 << ','
-                    << last_selected_high_incidence_ratio << '\n';
+                    << last_selected_high_incidence_ratio << ',' << last_appearance_writes << ','
+                    << last_extra_view_ratio << '\n';
   }
   // All camera images share a capture time. Reproject using the final fused
   // state, including the updates from cameras processed later in the group.
@@ -1161,6 +1165,8 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
   last_brightness_fit_rejections = 0;
   last_brightness_bound_fits = 0;
   last_selected_incidence_p50 = last_selected_incidence_p90 = last_selected_high_incidence_ratio = -1.0;
+  last_appearance_writes = 0;
+  last_extra_view_ratio = -1.0;
   // Diagnostic only: weakest over strongest eigenvalue of the LiDAR
   // translational information. Selection uses the full posterior instead.
   const M3D lidar_info = 0.5 * (voxelmap_manager->last_lidar_translation_information_ +
@@ -1295,6 +1301,12 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
           static_cast<double>(incidence.end() - std::upper_bound(incidence.begin(), incidence.end(), 60.0)) /
           incidence.size();
     }
+    // Share of selected observations matched against an extra appearance.
+    size_t extra = 0;
+    for (size_t index : active)
+      for (const auto &observation : camera_vios[index]->spherical_selected)
+        if (observation.view >= 0) ++extra;
+    if (!incidence.empty()) last_extra_view_ratio = static_cast<double>(extra) / incidence.size();
   }
 
   // One joint, guarded and transactional visual update for all selected
@@ -1471,6 +1483,9 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
         camera_vios[index]->spherical_brightness_gain = camera_vios[index]->spherical_fitted_brightness_gain;
         camera_vios[index]->spherical_brightness_bias = camera_vios[index]->spherical_fitted_brightness_bias;
       }
+    if (multi_view_appearance_en)
+      for (size_t index : indices)
+        last_appearance_writes += camera_vios[index]->updateSphericalAppearances();
     ROS_INFO_THROTTLE(5.0, "Spherical fusion: %d patches, %zu camera(s), budget %d",
                       accepted_patches, indices.size(), total_patch_budget);
   };

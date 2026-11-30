@@ -35,6 +35,14 @@ constexpr double kMaxStepTranslation = 0.08; // m per iteration
 constexpr int kMaxBacktracks = 6;            // step halvings before rejecting a step
 constexpr int kMinSupportPatches = 5;
 
+// Multi-view appearance (innovations/multi_view_appearance): extra snapshots
+// per patch, the minimum angle between stored viewing directions, and the
+// agreement a snapshot must show with the reference it was matched against.
+constexpr int kAppearanceExtraViews = 3;
+constexpr double kAppearanceMinAngleDeg = 15.0;
+constexpr double kAppearanceMinZncc = 0.9;
+constexpr double kAppearanceMaxMse = 100.0; // intensity^2
+
 // LiDAR points probed per camera and frame for map lookup and insertion.
 constexpr int kProbeBudget = 2048;
 } // namespace sphere

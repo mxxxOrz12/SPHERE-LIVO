@@ -25,6 +25,7 @@ which is included as part of this source code package.
 #include <vikit/pinhole_camera.h>
 #include "sphere_constants.h"
 #include "wide_fisheye_camera.h"
+#include "spherical_appearance.h"
 
 struct SubSparseMap
 {
@@ -96,6 +97,12 @@ struct SphericalPatchPoint
   std::vector<V3D> patch_world;        // ray-plane intersections in world coordinates
   std::vector<float> intensity;        // canonical brightness of each sample
   std::vector<double> range_variance;  // LiDAR plane uncertainty along each ray
+  // Extra appearances from other viewing directions (multi_view_appearance);
+  // the samples above stay fixed, only their reference intensities differ.
+  std::vector<SphericalAppearance> extra_views;
+  // Reference intensities of a view: -1 is the insertion appearance.
+  const std::vector<float> &reference(int view) const
+  { return view < 0 || view >= static_cast<int>(extra_views.size()) ? intensity : extra_views[view].intensity; }
 };
 
 struct SphericalVisualMap
@@ -112,6 +119,7 @@ struct SphericalObservation
   MD(6, 6) posterior_information = MD(6, 6)::Zero();
   Eigen::Matrix<double,6,2> brightness_coupling = Eigen::Matrix<double,6,2>::Zero();
   Eigen::Matrix2d brightness_information = Eigen::Matrix2d::Zero();
+  int view = -1; // reference appearance used for this frame (see SphericalPatchPoint::reference)
 };
 
 // A fixed support set for trial evaluation. No trial may refit brightness,
@@ -121,6 +129,7 @@ struct SphericalCostPatch
   std::shared_ptr<const SphericalPatchPoint> point;
   double gain = 1.0, bias = 0.0;
   std::vector<double> sample_weights;
+  int view = -1;
 };
 
 class VIOManager
@@ -183,6 +192,18 @@ public:
   // projection Jacobian (f/z), ignoring the fisheye model, as FAST-LIVO2 and
   // Omni-LIVO do. True uses the Jacobian of the actual camera projection.
   bool fisheye_jacobian_en = true;
+  // Keep extra reference appearances from other viewing directions and match
+  // each observation against the closest one (default off).
+  bool multi_view_appearance_en = false;
+  int chooseAppearanceView(const SphericalPatchPoint &patch, const V3D &camera_origin_w) const
+  {
+    return multi_view_appearance_en
+               ? sphere::selectAppearanceView(patch.center_w, patch.geometry_origin_w, patch.extra_views, camera_origin_w)
+               : -1;
+  }
+  // After a committed update: store appearances of this frame's selected
+  // patches seen from new directions. Returns the number of snapshots written.
+  int updateSphericalAppearances();
   bool spherical_brightness_en = true;
   double spherical_min_zncc = 0.8;
   const std::vector<PointToPlane> *spherical_plane_associations = nullptr;

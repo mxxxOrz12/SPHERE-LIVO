@@ -89,6 +89,9 @@ public:
   bool shared_spherical_map_en = true;
   bool spherical_geometry_support_en = true;
   bool fisheye_jacobian_en = true; // false: pinhole-Jacobian ablation
+  bool multi_view_appearance_en = false;
+  int last_appearance_writes = 0;      // snapshots written after this frame's update
+  double last_extra_view_ratio = -1.0; // selected observations using an extra appearance
   bool spherical_brightness_en = true;
   bool information_selection_en = true;
   double spherical_min_zncc = 0.8;

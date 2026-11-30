@@ -1,0 +1,6 @@
+# Variant under test (not an ablation): keep up to three extra reference
+# appearances per patch from viewing directions at least 15 degrees apart,
+# written after committed visual updates, and match each observation against
+# the closest one. See include/spherical_appearance.h and sphere_constants.h.
+innovations:
+  multi_view_appearance: true

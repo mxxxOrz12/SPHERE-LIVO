@@ -313,6 +313,7 @@ void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointW
   const double huber = photometricHuber();
   // Half a patch plus the bilinear and central-difference stencil.
   const int center_border = std::max(sphere::kProbeBorder, patch_size_half + 2);
+  const V3D camera_origin = new_frame_->f2w(V3D::Zero());
   for (const auto &patch : probes)
   {
     const V3D point_camera = new_frame_->w2f(patch->center_w);
@@ -327,7 +328,10 @@ void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointW
     // (ZNCC is invariant to the affine brightness change between cameras).
     // Reject invalid correspondences before spending the update budget.
     const size_t count = patch->patch_world.size();
-    if (!count || count != patch->intensity.size()) continue;
+    // Reference appearance seen from the closest stored viewing direction.
+    const int view = chooseAppearanceView(*patch, camera_origin);
+    const std::vector<float> &reference_intensity = patch->reference(view);
+    if (!count || count != reference_intensity.size()) continue;
     {
       double current_sum = 0.0, reference_sum = 0.0;
       double current_squared = 0.0, reference_squared = 0.0, product = 0.0;
@@ -341,7 +345,7 @@ void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointW
           visible = false;
           break;
         }
-        const double reference = patch->intensity[j];
+        const double reference = reference_intensity[j];
         current_sum += value;
         reference_sum += reference;
         current_squared += value * value;
@@ -373,9 +377,9 @@ void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointW
         if (sphericalHidden(camera_points[j]) ||
             !sampleGrayGradient(spherical_gray, cam->world2cam(camera_points[j]), values[j], gradients[j]))
         { visible = false; break; }
-        sc += values[j]; sr += patch->intensity[j];
-        scc += values[j] * values[j]; srr += patch->intensity[j] * patch->intensity[j];
-        scr += values[j] * patch->intensity[j];
+        sc += values[j]; sr += reference_intensity[j];
+        scc += values[j] * values[j]; srr += reference_intensity[j] * reference_intensity[j];
+        scr += values[j] * reference_intensity[j];
       }
       if (!visible) continue;
       const double covariance = scr - sc * sr / count;
@@ -398,7 +402,7 @@ void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointW
         MD(1, 6) jacobian;
         jacobian << gradients[j].transpose() * projection * skew * Jdphi_dR + dp * Jdp_dR,
                     dp * rotation;
-        const double residual = gain * values[j] + bias - patch->intensity[j];
+        const double residual = gain * values[j] + bias - reference_intensity[j];
         double geometry_weight = 1.0;
         if (spherical_geometry_support_en)
         {
@@ -421,7 +425,10 @@ void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointW
       score = 2.0 * lower.diagonal().array().log().sum();
     }
     if (std::isfinite(score))
+    {
       spherical_candidates.push_back({patch, score, candidate_information});
+      spherical_candidates.back().view = view;
+    }
   }
   std::sort(spherical_candidates.begin(), spherical_candidates.end(),
             [](const SphericalObservation &a, const SphericalObservation &b) { return a.score > b.score; });
@@ -482,7 +489,7 @@ void VIOManager::linearizeSpherical(MD(6, 6) &information, MD(6, 1) &gradient, d
     {
       const auto &patch = *observation.point;
       const auto &world = patch.patch_world;
-      const auto &reference = patch.intensity;
+      const auto &reference = patch.reference(observation.view);
       if (world.empty() || world.size() != reference.size()) continue;
       std::vector<float> values;
       double sc = 0, sr = 0, scc = 0, srr = 0, scr = 0;
@@ -567,7 +574,7 @@ void VIOManager::linearizeSpherical(MD(6, 6) &information, MD(6, 1) &gradient, d
     if (!brightness_valid) break;
     const auto &patch = *observation.point;
     const auto &world_samples = patch.patch_world;
-    const auto &reference_samples = patch.intensity;
+    const auto &reference_samples = patch.reference(observation.view);
     const size_t count = world_samples.size();
     if (count != reference_samples.size() || count == 0) continue;
     std::vector<float> current(count);
@@ -606,7 +613,11 @@ void VIOManager::linearizeSpherical(MD(6, 6) &information, MD(6, 1) &gradient, d
     const double bias = group.bias;
 
     ++valid_patches;
-    if (fixed_support) fixed_support->push_back({observation.point, gain, bias, {}});
+    if (fixed_support)
+    {
+      fixed_support->push_back({observation.point, gain, bias, {}});
+      fixed_support->back().view = observation.view;
+    }
     MD(6, 6) patch_information = MD(6, 6)::Zero();
     MD(6, 1) patch_gradient = MD(6, 1)::Zero();
     Eigen::Matrix<double,6,2> raw_brightness_coupling = Eigen::Matrix<double,6,2>::Zero();
@@ -701,7 +712,7 @@ bool VIOManager::evaluateSphericalCost(const StatesGroup &pose,
     if (!fixed.point) return false;
     const auto &patch = *fixed.point;
     const auto &world = patch.patch_world;
-    const auto &reference = patch.intensity;
+    const auto &reference = patch.reference(fixed.view);
     if (world.empty() || world.size() != reference.size() || fixed.sample_weights.size() != world.size())
       return false;
     const double gain = use_fit ? spherical_fitted_brightness_gain : fixed.gain;
@@ -725,6 +736,47 @@ bool VIOManager::evaluateSphericalCost(const StatesGroup &pose,
                                                        spherical_brightness_prior_bias);
   }
   return std::isfinite(cost);
+}
+
+int VIOManager::updateSphericalAppearances()
+{
+  if (!multi_view_appearance_en || spherical_selected.empty()) return 0;
+  // Sample at the committed pose, in canonical units with the committed
+  // brightness of this camera, so snapshots from any camera are comparable.
+  updateFrameState(*state);
+  const V3D origin = new_frame_->f2w(V3D::Zero());
+  const double min_angle = sphere::kAppearanceMinAngleDeg * M_PI / 180.0;
+  int written = 0;
+  for (const auto &observation : spherical_selected)
+  {
+    SphericalPatchPoint &patch = *observation.point;
+    const size_t count = patch.patch_world.size();
+    if (!count || patch.intensity.size() != count) continue;
+    const int slot = sphere::appearanceSlotToWrite(patch.center_w, patch.geometry_origin_w, patch.extra_views,
+                                                   origin, sphere::kAppearanceExtraViews, min_angle);
+    if (slot == -2) continue;
+    std::vector<float> canonical(count);
+    bool visible = true;
+    for (size_t j = 0; j < count && visible; ++j)
+    {
+      const V3D pc = new_frame_->w2f(patch.patch_world[j]);
+      float value;
+      if (sphericalHidden(pc) || !sampleGray(spherical_gray, cam->world2cam(pc), value)) visible = false;
+      else canonical[j] = static_cast<float>(spherical_brightness_gain * value + spherical_brightness_bias);
+    }
+    // Must agree with the reference this frame was matched against; a
+    // snapshot never replaces geometry, only adds a viewpoint's appearance.
+    if (!visible || !sphere::appearanceSnapshotAcceptable(canonical, patch.reference(observation.view),
+                                                           sphere::kAppearanceMinZncc, sphere::kAppearanceMaxMse))
+      continue;
+    SphericalAppearance snapshot;
+    snapshot.origin_w = origin;
+    snapshot.intensity = std::move(canonical);
+    if (slot < 0) patch.extra_views.push_back(std::move(snapshot));
+    else patch.extra_views[slot] = std::move(snapshot);
+    ++written;
+  }
+  return written;
 }
 
 void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, int budget)

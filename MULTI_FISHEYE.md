@@ -74,6 +74,13 @@ must use `half_map_size_m` with the same value.
   pinhole Jacobian f/z as FAST-LIVO2 and Omni-LIVO do. The timing CSV logs the
   incidence angle of the selected patches (`selected_incidence_p50/p90`,
   `selected_high_incidence_ratio` above 60 degrees).
+- `multi_view_appearance` (default false, under test): besides the appearance
+  recorded at insertion, a patch keeps up to three extra reference appearances
+  from viewing directions at least 15 degrees apart. They are written after
+  committed visual updates when the new sample agrees with the matched
+  reference (ZNCC >= 0.9, canonical MSE <= 100); each observation is matched
+  against the closest stored direction. Geometry never changes. The timing CSV
+  logs `appearance_writes` and `extra_view_ratio`.
 - `spherical_min_zncc`, `max_active_cameras`, `total_patch_budget`,
   `spherical_map_max_points`: correspondence gate, cameras and observations per
   update, and map size.

@@ -18,6 +18,7 @@ innovations:
   total_patch_budget: 120            # observations per visual update
   spherical_map_max_points: 15000    # shared patches kept in the map
   fisheye_jacobian: true             # Jacobian of the actual camera projection (false: pinhole ablation)
+  multi_view_appearance: false       # extra reference appearances from other viewing directions (under test)
 vio:
   img_point_cov: 1000 # photometric noise variance (intensity^2)
   patch_size: 4       # samples per patch side
