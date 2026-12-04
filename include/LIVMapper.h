@@ -90,6 +90,7 @@ public:
   bool spherical_geometry_support_en = true;
   bool fisheye_jacobian_en = true; // false: pinhole-Jacobian ablation
   bool multi_view_appearance_en = false;
+  bool visual_pose_only_en = false; // Schmidt visual update: pose only, biases/velocity untouched
   int last_appearance_writes = 0;      // snapshots written after this frame's update
   double last_extra_view_ratio = -1.0; // selected observations using an extra appearance
   bool spherical_brightness_en = true;

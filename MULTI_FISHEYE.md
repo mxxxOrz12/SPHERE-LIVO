@@ -94,6 +94,11 @@ must use `half_map_size_m` with the same value.
   reference (ZNCC >= 0.9, canonical MSE <= 100); each observation is matched
   against the closest stored direction. Geometry never changes. The timing CSV
   logs `appearance_writes` and `extra_view_ratio`.
+- `visual_pose_only` (default false, under test): Schmidt visual update. The
+  photometric step uses the marginal pose prior and changes only the pose;
+  velocity, IMU biases and gravity keep their estimates and covariance, so a
+  visual bias cannot leak into the gyro or accelerometer bias
+  (`include/schmidt_pose_update.h`).
 - `spherical_min_zncc`, `max_active_cameras`, `total_patch_budget`,
   `spherical_map_max_points`: correspondence gate, cameras and observations per
   update, and map size.

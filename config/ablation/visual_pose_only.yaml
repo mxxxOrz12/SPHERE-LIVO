@@ -1,0 +1,6 @@
+# Variant under test (not an ablation): Schmidt visual update. The visual
+# step uses the marginal pose prior and changes only rotation and position;
+# velocity, IMU biases and gravity keep their estimates and covariance.
+# See include/schmidt_pose_update.h.
+innovations:
+  visual_pose_only: true

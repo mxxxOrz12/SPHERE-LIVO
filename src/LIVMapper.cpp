@@ -14,6 +14,7 @@ which is included as part of this source code package.
 #include "sphere_constants.h"
 #include "visual_update_guard.h"
 #include "spherical_information_selector.h"
+#include "schmidt_pose_update.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -83,13 +84,14 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<int>("innovations/spherical_map_max_points", spherical_map_max_points, 15000);
   nh.param<bool>("innovations/fisheye_jacobian", fisheye_jacobian_en, true);
   nh.param<bool>("innovations/multi_view_appearance", multi_view_appearance_en, false);
+  nh.param<bool>("innovations/visual_pose_only", visual_pose_only_en, false);
   {
     // Earlier experimental switches no longer exist; never ignore them silently.
     static const std::set<std::string> supported = {
         "spherical_patch", "shared_spherical_map", "spherical_geometry_support",
         "spherical_shared_brightness", "information_selection", "spherical_min_zncc",
         "max_active_cameras", "total_patch_budget", "spherical_map_max_points", "fisheye_jacobian",
-        "multi_view_appearance"};
+        "multi_view_appearance", "visual_pose_only"};
     XmlRpc::XmlRpcValue innovations;
     if (nh.getParam("innovations", innovations) && innovations.getType() == XmlRpc::XmlRpcValue::TypeStruct)
       for (auto it = innovations.begin(); it != innovations.end(); ++it)
@@ -1339,6 +1341,13 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
     if (indices.empty()) return;
     const StatesGroup prior_state = _state;
     const MD(DIM_STATE, DIM_STATE) prior_information = prior_state.cov.inverse();
+    // visual_pose_only: Schmidt update. The visual step uses the marginal
+    // pose information of the prior and changes only the pose; velocity,
+    // IMU biases and gravity keep their estimates and covariance.
+    MD(6, 6) prior_pose_information = MD(6, 6)::Zero();
+    if (visual_pose_only_en &&
+        !sphere::marginalPoseInformation<DIM_STATE>(prior_state.cov, prior_pose_information))
+    { last_visual_guard_status = "pose_prior_rejected"; return; }
     MD(6, 6) visual_information = MD(6, 6)::Zero();
     MD(6, 1) visual_gradient = MD(6, 1)::Zero();
     int accepted_patches = 0;
@@ -1348,7 +1357,12 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
                           double &objective, bool fitted_brightness = false)
     {
       const MD(DIM_STATE, 1) delta = pose - prior_state;
-      objective = delta.dot(prior_information * delta);
+      if (visual_pose_only_en)
+      {
+        const MD(6, 1) pose_delta = delta.block<6, 1>(0, 0);
+        objective = pose_delta.dot(prior_pose_information * pose_delta);
+      }
+      else objective = delta.dot(prior_information * delta);
       double visual_cost = 0.0;
       for (size_t j = 0; j < indices.size(); ++j)
         if (!camera_vios[indices[j]]->evaluateSphericalCost(pose, support[j], visual_cost, fitted_brightness)) return false;
@@ -1400,12 +1414,26 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
         }
         return;
       }
-      MD(DIM_STATE, DIM_STATE) system = prior_information;
-      system.block<6, 6>(0, 0) += visual_information / IMG_POINT_COV;
       const MD(DIM_STATE, 1) prior_delta = _state - prior_state;
-      MD(DIM_STATE, 1) rhs = prior_information * prior_delta;
-      rhs.block<6, 1>(0, 0) += visual_gradient / IMG_POINT_COV;
-      MD(DIM_STATE, 1) increment = -system.ldlt().solve(rhs);
+      MD(DIM_STATE, 1) rhs, increment;
+      if (visual_pose_only_en)
+      {
+        const MD(6, 6) pose_system = prior_pose_information + visual_information / IMG_POINT_COV;
+        const MD(6, 1) pose_rhs = prior_pose_information * prior_delta.block<6, 1>(0, 0) +
+                                  visual_gradient / IMG_POINT_COV;
+        rhs.setZero();
+        rhs.block<6, 1>(0, 0) = pose_rhs;
+        increment.setZero();
+        increment.block<6, 1>(0, 0) = -pose_system.ldlt().solve(pose_rhs);
+      }
+      else
+      {
+        MD(DIM_STATE, DIM_STATE) system = prior_information;
+        system.block<6, 6>(0, 0) += visual_information / IMG_POINT_COV;
+        rhs = prior_information * prior_delta;
+        rhs.block<6, 1>(0, 0) += visual_gradient / IMG_POINT_COV;
+        increment = -system.ldlt().solve(rhs);
+      }
       if (!increment.allFinite())
       {
         _state = prior_state;
@@ -1491,12 +1519,23 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
       last_visual_guard_status = "final_cost_rejected";
       return;
     }
-    Eigen::LLT<MD(DIM_STATE, DIM_STATE)> factor(0.5 * (system + system.transpose()).eval());
-    if (factor.info() != Eigen::Success)
-    { _state = prior_state; return; }
-    const MD(DIM_STATE, DIM_STATE) covariance = factor.solve(MD(DIM_STATE, DIM_STATE)::Identity());
-    if (!covariance.allFinite()) { _state = prior_state; return; }
-    _state.cov = 0.5 * (covariance + covariance.transpose()).eval();
+    if (visual_pose_only_en)
+    {
+      MD(DIM_STATE, DIM_STATE) covariance;
+      if (!sphere::schmidtPoseCovariance<DIM_STATE>(prior_state.cov, posterior_visual_information / IMG_POINT_COV,
+                                                    covariance))
+      { _state = prior_state; return; }
+      _state.cov = covariance;
+    }
+    else
+    {
+      Eigen::LLT<MD(DIM_STATE, DIM_STATE)> factor(0.5 * (system + system.transpose()).eval());
+      if (factor.info() != Eigen::Success)
+      { _state = prior_state; return; }
+      const MD(DIM_STATE, DIM_STATE) covariance = factor.solve(MD(DIM_STATE, DIM_STATE)::Identity());
+      if (!covariance.allFinite()) { _state = prior_state; return; }
+      _state.cov = 0.5 * (covariance + covariance.transpose()).eval();
+    }
     last_visual_guard_status = "committed";
     if (spherical_brightness_en)
       for (size_t index : indices)
