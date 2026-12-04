@@ -31,6 +31,19 @@ The launch file loads the LiDAR and rig files, then the shared method
 configuration `config/sphere_method.yaml`. Keep method parameters out of the rig
 file; pass `ablation:=<name>` to overlay a file from `config/ablation`.
 
+## Unsynchronized cameras
+
+`multi_fisheye/time_compensation: true` (default false) handles rigs whose
+cameras are not hardware triggered. The filter state refers to the group time
+(the mean capture time of the group); each camera's image is taken dt earlier
+or later. For each camera the body pose is extrapolated over dt with the
+current bias-corrected angular rate and velocity, and the result is folded into
+that camera's IMU-to-camera extrinsic for the frame
+(`include/camera_time_compensation.h`). Free-running cameras have no common
+trigger, so any images inside the `sync_tolerance` window may form a group;
+keep the window below the camera period so that each camera contributes one
+image per group. The timing CSV column `camera_time_offsets_ms` logs each dt.
+
 ## Lenses wider than 180 degrees
 
 Set `cam_model: WideFisheyeCamera` and keep the Kannala-Brandt (equidistant

@@ -100,6 +100,8 @@ void VIOManager::initializeVIO()
   printf("width: %d, height: %d, scale: %f\n", width, height, image_resize_factor);
   Rci = Rcl * Rli;
   Pci = Rcl * Pli + Pcl;
+  Rci_calibrated = Rci;
+  Pci_calibrated = Pci;
 
   V3D Pic;
   M3D tmp;
@@ -2389,6 +2391,24 @@ void VIOManager::updateState(cv::Mat img, int level)
     if (iteration == max_iterations || EKF_end) break;
   }
   // if (state->inv_expo_time < 0.0)  {ROS_ERROR("reset expo time!!!!!!!!!!\n"); state->inv_expo_time = 0.0;}
+}
+
+void VIOManager::setCaptureTimeOffset(double dt, const V3D &omega_b, const V3D &v_w, const M3D &R_wb)
+{
+  capture_time_offset = dt;
+  if (dt == 0.0)
+  {
+    Rci = Rci_calibrated;
+    Pci = Pci_calibrated;
+  }
+  else
+    sphere::compensateCaptureTime(Rci_calibrated, Pci_calibrated, R_wb, omega_b, v_w, dt, Rci, Pci);
+  // Same derived quantities as initializeVIO, for the effective extrinsic.
+  Jdphi_dR = Rci;
+  const V3D Pic = -Rci.transpose() * Pci;
+  M3D tmp;
+  tmp << SKEW_SYM_MATRX(Pic);
+  Jdp_dR = -Rci * tmp;
 }
 
 void VIOManager::updateFrameState(StatesGroup state)

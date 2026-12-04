@@ -142,6 +142,11 @@ public:
   };
   std::vector<std::deque<TimedCameraFrame>> camera_frame_buffers;
   std::deque<std::vector<cv::Mat>> img_group_buffer;
+  std::deque<std::vector<double>> img_group_time_buffer; // capture time of each image in a group
+  // multi_fisheye/time_compensation: compensate each camera's capture-time
+  // offset from the group time with the current body motion (default off).
+  bool camera_time_compensation_en = false;
+  std::string last_camera_time_offsets_ms;
   V3D extT;
   M3D extR;
 

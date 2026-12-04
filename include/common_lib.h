@@ -66,6 +66,10 @@ struct MeasureGroup
   deque<sensor_msgs::Imu::ConstPtr> imu;
   cv::Mat img;
   std::vector<cv::Mat> camera_images;
+  // Multi-camera rigs: capture time of each image and the group time the
+  // filter state refers to (their mean).
+  std::vector<double> camera_times;
+  double camera_group_time = 0.0;
   MeasureGroup()
   {
     vio_time = 0.0;

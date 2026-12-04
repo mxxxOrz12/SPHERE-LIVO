@@ -110,6 +110,7 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
     nh.param<bool>("multi_fisheye/compressed_images", compressed_images, false);
     nh.param<int>("multi_fisheye/frame_stride", camera_frame_stride, 1);
     nh.param<int>("multi_fisheye/frame_phase", camera_frame_phase, 0);
+    nh.param<bool>("multi_fisheye/time_compensation", camera_time_compensation_en, false);
     if (camera_count < 2 || camera_count > 6 || camera_sync_tolerance <= 0.0 || camera_frame_stride < 1)
       throw std::runtime_error("multi_fisheye requires 2-6 cameras, positive sync_tolerance and frame_stride >= 1");
     for (int i = 0; i < camera_count; ++i)
@@ -360,7 +361,7 @@ void LIVMapper::initializeFiles()
   if (multi_fisheye_en)
   {
     fout_vio_timing.open(std::string(ROOT_DIR) + "Log/result/" + seq_name + "_timing.csv", std::ios::out);
-    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio,appearance_writes,extra_view_ratio\n";
+    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio,appearance_writes,extra_view_ratio,camera_time_offsets_ms\n";
   }
 }
 
@@ -492,6 +493,23 @@ void LIVMapper::handleVIO()
     ROS_ERROR("Camera packet size does not match configured camera count");
     return;
   }
+  {
+    // Unsynchronized cameras: each image was taken at its own time, while the
+    // state refers to the group time. Compensate the offset per camera.
+    const auto &group = LidarMeasures.measures.back();
+    std::ostringstream offsets;
+    const bool compensate = multi_fisheye_en && camera_time_compensation_en &&
+                            group.camera_times.size() == camera_vios.size();
+    const V3D omega_b = p_imu->last_angular_velocity();
+    for (size_t i = 0; i < camera_vios.size(); ++i)
+    {
+      const double dt = compensate ? group.camera_times[i] - group.camera_group_time : 0.0;
+      if (compensate) camera_vios[i]->setCaptureTimeOffset(dt, omega_b, _state.vel_end, _state.rot_end);
+      if (i) offsets << ';';
+      offsets << dt * 1000.0;
+    }
+    last_camera_time_offsets_ms = compensate ? offsets.str() : std::string("off");
+  }
   const double vio_start_time = omp_get_wtime();
   if (spherical_patch_en)
     runSphericalVIO(images);
@@ -552,7 +570,7 @@ void LIVMapper::handleVIO()
                     << last_brightness_fit_rejections << ',' << last_brightness_bound_fits << ','
                     << last_selected_incidence_p50 << ',' << last_selected_incidence_p90 << ','
                     << last_selected_high_incidence_ratio << ',' << last_appearance_writes << ','
-                    << last_extra_view_ratio << '\n';
+                    << last_extra_view_ratio << ',' << last_camera_time_offsets_ms << '\n';
   }
   // All camera images share a capture time. Reproject using the final fused
   // state, including the updates from cameras processed later in the group.
@@ -1140,6 +1158,7 @@ void LIVMapper::img_cbk(const sensor_msgs::ImageConstPtr &msg_in, size_t camera_
   cv::Mat img_cur = getImageFromMsg(msg_in);
   img_buffer.push_back(img_cur);
   img_group_buffer.push_back({img_cur});
+  img_group_time_buffer.push_back({img_time_correct});
   img_time_buffer.push_back(img_time_correct);
 
   last_timestamp_img = img_time_correct;
@@ -1574,11 +1593,14 @@ void LIVMapper::enqueueMultiFisheyeImage(const cv::Mat &image, double timestamp,
       }
 
       std::vector<cv::Mat> group;
+      std::vector<double> group_times;
       group.reserve(camera_count);
+      group_times.reserve(camera_count);
       double group_time = 0.0;
       for (auto &buffer : camera_frame_buffers)
       {
         group_time += buffer.front().timestamp;
+        group_times.push_back(buffer.front().timestamp);
         group.push_back(buffer.front().image);
         buffer.pop_front();
       }
@@ -1593,12 +1615,14 @@ void LIVMapper::enqueueMultiFisheyeImage(const cv::Mat &image, double timestamp,
       if (group_time <= last_timestamp_img + camera_sync_tolerance) continue;
       img_buffer.push_back(group.front());
       img_group_buffer.push_back(std::move(group));
+      img_group_time_buffer.push_back(std::move(group_times));
       img_time_buffer.push_back(group_time);
       last_timestamp_img = group_time;
       if (img_group_buffer.size() > kImageQueueLength)
       {
         img_buffer.pop_front();
         img_group_buffer.pop_front();
+        img_group_time_buffer.pop_front();
         img_time_buffer.pop_front();
         ROS_WARN_THROTTLE(5.0, "Dropping old multi-fisheye group; mapping cannot keep up");
       }
@@ -1691,6 +1715,7 @@ bool LIVMapper::sync_packages(LidarMeasureGroup &meas)
       {
         img_buffer.pop_front();
         img_group_buffer.pop_front();
+        img_group_time_buffer.pop_front();
         img_time_buffer.pop_front();
         ROS_ERROR("[ Data Cut ] Throw one image frame! \n");
         return false;
@@ -1781,6 +1806,8 @@ bool LIVMapper::sync_packages(LidarMeasureGroup &meas)
       m.lio_time = meas.last_lio_update_time;
       m.img = img_buffer.front();
       m.camera_images = img_group_buffer.front();
+      m.camera_times = img_group_time_buffer.front();
+      m.camera_group_time = img_time_buffer.front();
       mtx_buffer.lock();
       // while ((!imu_buffer.empty() && (imu_time < img_capture_time)))
       // {
@@ -1793,6 +1820,7 @@ bool LIVMapper::sync_packages(LidarMeasureGroup &meas)
       // }
       img_buffer.pop_front();
       img_group_buffer.pop_front();
+      img_group_time_buffer.pop_front();
       img_time_buffer.pop_front();
       mtx_buffer.unlock();
       sig_buffer.notify_all();

@@ -26,6 +26,7 @@ which is included as part of this source code package.
 #include "sphere_constants.h"
 #include "wide_fisheye_camera.h"
 #include "spherical_appearance.h"
+#include "camera_time_compensation.h"
 
 struct SubSparseMap
 {
@@ -195,6 +196,14 @@ public:
   // Keep extra reference appearances from other viewing directions and match
   // each observation against the closest one (default off).
   bool multi_view_appearance_en = false;
+  // Capture-time compensation: this camera's image was taken dt seconds after
+  // the state time. Folds the body motion over dt into the IMU-to-camera
+  // extrinsic used for this frame (see camera_time_compensation.h); dt = 0
+  // restores the calibrated extrinsic.
+  void setCaptureTimeOffset(double dt, const V3D &omega_b, const V3D &v_w, const M3D &R_wb);
+  M3D Rci_calibrated = M3D::Identity();
+  V3D Pci_calibrated = V3D::Zero();
+  double capture_time_offset = 0.0;
   int chooseAppearanceView(const SphericalPatchPoint &patch, const V3D &camera_origin_w) const
   {
     return multi_view_appearance_en

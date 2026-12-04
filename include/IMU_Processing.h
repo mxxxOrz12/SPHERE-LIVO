@@ -33,6 +33,8 @@ public:
   void Reset();
   void Reset(double start_timestamp, const sensor_msgs::ImuConstPtr &lastimu);
   void set_extrinsic(const V3D &transl, const M3D &rot);
+  // Bias-corrected body angular rate of the last propagated IMU interval.
+  V3D last_angular_velocity() const { return angvel_last; }
   void set_extrinsic(const V3D &transl);
   void set_extrinsic(const MD(4, 4) & T);
   void set_gyr_cov_scale(const V3D &scaler);
