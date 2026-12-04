@@ -139,7 +139,7 @@ GT 是 TUM 格式。不同真值系统测的是机器人上不同的点：
 | LiDAR | `lidar_type: 2`（Velodyne），`scan_line: 32`，`preprocess/timestamp_unit` 按 A2 结果设置（0 秒，1 毫秒，2 微秒，3 纳秒；默认 2） |
 | IMU | `/handsfree/imu`；`extrinsic_T: [0.27255, -0.00053, 0.17954]`，`extrinsic_R` 为单位阵 |
 | 局部地图 | `map_sliding_en: true`，`half_map_size_m: 30` |
-| 相机 | `multi_fisheye`：`camera_count: 4`（话题 left、third、fourth、fifth，内参和外参按 A3 的对应表），`compressed_images: true`，每台 `scale: 0.5`（处理分辨率 640×512），`sync_tolerance` 按 A4，`frame_stride: 2`（15 Hz → 7.5 Hz） |
+| 相机 | `multi_fisheye`：`camera_count: 4`（话题 left、third、fourth、fifth，内参和外参按 A3 的对应表），`compressed_images: true`，每台 `scale: 1.0`（原始分辨率 1280×1024，不压缩），`sync_tolerance` 按 A4，`frame_stride: 2`（15 Hz → 7.5 Hz） |
 
 `preprocess/timestamp_unit` 是本次新增参数，只影响 Velodyne 点云（`lidar_type: 2`）。如果 A2 发现 `time` 字段是秒而沿用默认值 2，点云去畸变会基本失效，扫描结束时间也会算错。
 
@@ -176,7 +176,7 @@ M2DGR 设置：
 ### B4. Omni-LIVO 配置 `config/m2dgr/m2dgr_omni.yaml`
 
 - LiDAR、IMU、局部地图参数与 B3 冻结值完全相同；
-- 同样 4 台相机，`EquidistantCamera`，相同内参、`scale: 0.5`、相同 `Rcl`/`Pcl`；
+- 同样 4 台相机，`EquidistantCamera`，相同内参、`scale: 1.0`、相同 `Rcl`/`Pcl`；
 - 视觉参数沿用 Hilti 实验中的 Omni 配置；
 - Omni 只接收原始图像：用 `image_transport republish compressed raw` 为 4 个话题各起一个解压节点；
 - 取帧（每 2 组取 1 组）由公共外部节点完成，两方法使用同一份图像组。
