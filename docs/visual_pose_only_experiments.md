@@ -1,5 +1,7 @@
 # 视觉只修正位姿（Schmidt 更新）实验任务书
 
+> **已被 `docs/three_dataset_experiments.md` 取代**：实验方案改为三数据集精简版。本文件第 1 节（代码改动说明）仍然有效。
+
 > 交给执行实验的智能体（下称"执行者"）。
 > 代码：SPHERE-LIVO 分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交（或更新的提交）。
 > 报告写法遵守 `docs/skills/experiment-report/SKILL.md`。

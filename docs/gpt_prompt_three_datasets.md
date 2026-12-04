@@ -1,25 +1,23 @@
-# 给 GPT 的任务：视觉只修正位姿（Schmidt 更新）实验
+# 给 GPT 的任务：三数据集精简实验（Hilti / Oxford Spires / M2DGR）
 
 本文件分两部分：第一部分是要做的实验，第二部分是写报告的规范。两部分都必须遵守。
 
 ## 第一部分：实验执行
 
-请按 SPHERE-LIVO 仓库中的任务书 `docs/visual_pose_only_experiments.md` 执行，分支 `claude/affectionate-einstein-6xq4zp` 的最新提交。
+请按 SPHERE-LIVO 仓库中的任务书 `docs/three_dataset_experiments.md` 执行，分支 `claude/affectionate-einstein-6xq4zp` 的最新提交。
 
-### 与正在进行的漂移诊断批次的关系
+**这份任务书取代之前所有尚未完成的计划。** 漂移诊断批次里还没跑的部分（剩余复核、FAST-LIVO2 对照）不再执行；正在跑的那一次可以跑完，然后停下，转到本任务。
 
-1. 先把漂移诊断批次里**已经开始的部分**收尾：步骤 2 剩下的 4 次复核、步骤 3 的 hall_02 验证，交出那份报告。
-2. 然后**优先做本实验**（它直接针对精度）。
-3. 漂移诊断的步骤 4（原始分辨率 + FAST-LIVO2 对照）放在本实验之后。
+要点：
+1. 只比较三档：S-LIO、Base、PoseOnly（`visual_pose_only`）。每档 2 个相位，S-LIO 跑 1 次。
+2. 所有运行用同一次编译的二进制；方法参数一律用 `config/sphere_method.yaml`；**图像全部原始分辨率（`scale: 1.0`）**；局部地图一律 `half_map_size_m: 30`。
+3. Hilti 只跑四条难序列（exp09、exp10、exp15、exp16），共 20 次，完成后先交中间报告。
+4. Oxford Spires 用本地已有的序列，最多 2 条，每条 5 次。配置在 `config/sphere_oxford.yaml` 基础上改 `scale` 和 `half_map_size_m`，提交为 `config/sphere_oxford_full.yaml`。
+5. M2DGR 先补完准备工作（话题与相机对应、投影检查、同步统计），再跑 3 条序列共 15 次；LiDAR/IMU 参数直接沿用 Hilti 的，不调参。配置提交到 `config/m2dgr/`。
+6. 判定规则按任务书第 4 节（按数据集汇总配对差）。
+7. 遇到任务书第 6 节列出的情况，先汇报，不要自行修改代码、标定或方法参数。
 
-### 本实验要点
-
-1. 编译最新提交，运行全部单元测试（`test_wide_fisheye_camera`、`test_information_selector`、`test_spherical_appearance`、`test_camera_time_compensation`、`test_schmidt_pose_update`），记录输出原文。
-2. **图像一律用原始分辨率（三台相机 `scale: 1.0`）**；S-LIO、Base-full、PoseOnly-full 三档全部用这一次编译的二进制，不复用之前批次的结果。
-3. 先在 exp16 相位 0 上试跑 PoseOnly-full，确认 VIO 行前后零偏和速度完全不变、更新接受率正常，再开始正式实验。
-4. 第一批是四条难序列（exp09、exp10、exp15、exp16），共 36 次，完成后**先交中间报告**；第二批是其余五条序列，共 45 次。
-5. 报告必须包含任务书 4.2 节的机制分析：前 20 s 对齐后的误差分量、零偏差、1 s RPE。
-6. 运行期间不做其他占用 CPU 的工作；遇到任务书第 5 节列出的情况，先汇报，不要自行修改代码或配置。
+总计约 45 次运行。
 
 ---
 
