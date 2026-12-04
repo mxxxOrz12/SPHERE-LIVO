@@ -11,6 +11,7 @@ which is included as part of this source code package.
 */
 
 #include "preprocess.h"
+#include <algorithm>
 
 #define RETURN0 0x00
 #define RETURN0AND1 0x10
@@ -88,6 +89,27 @@ void Preprocess::process(const sensor_msgs::PointCloud2::ConstPtr &msg, PointClo
   default:
     printf("Error LiDAR Type: %d \n", lidar_type);
     break;
+  }
+  last_time_shift_ms = 0.0;
+  if (lidar_type == VELO16 && given_offset_time && !pl_surf.points.empty())
+  {
+    // Negative per-point offsets mean the stamp marks the scan end. Move the
+    // earliest kept point to offset 0; the caller moves the stamp by the same
+    // amount, so absolute point times are unchanged.
+    float earliest = pl_surf.points.front().curvature;
+    for (const auto &point : pl_surf.points) earliest = std::min(earliest, point.curvature);
+    if (earliest < 0.0f)
+    {
+      for (auto &point : pl_surf.points) point.curvature -= earliest;
+      last_time_shift_ms = earliest;
+      static bool reported = false;
+      if (!reported)
+      {
+        printf("[ Preprocess ] Velodyne point times are negative (earliest %.3f ms): "
+               "treating the message stamp as the scan end.\n", earliest);
+        reported = true;
+      }
+    }
   }
   *pcl_out = pl_surf;
 }

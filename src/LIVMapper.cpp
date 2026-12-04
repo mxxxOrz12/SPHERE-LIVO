@@ -960,16 +960,18 @@ void LIVMapper::standard_pcl_cbk(const sensor_msgs::PointCloud2::ConstPtr &msg)
   if (!lidar_en) return;
   mtx_buffer.lock();
 
+  PointCloudXYZI::Ptr ptr(new PointCloudXYZI());
+  p_pre->process(msg, ptr);
+  // Scan start time. last_time_shift_ms is non-zero only when the driver
+  // stamps the scan end and gives negative point offsets (see Preprocess).
   double cur_head_time = msg->header.stamp.toSec() + lidar_time_offset;
+  if (p_pre->last_time_shift_ms != 0.0) cur_head_time += p_pre->last_time_shift_ms / 1000.0;
   // cout<<"got feature"<<endl;
   if (cur_head_time < last_timestamp_lidar)
   {
     ROS_ERROR("lidar loop back, clear buffer");
     lid_raw_data_buffer.clear();
   }
-  // ROS_INFO("get point cloud at time: %.6f", msg->header.stamp.toSec());
-  PointCloudXYZI::Ptr ptr(new PointCloudXYZI());
-  p_pre->process(msg, ptr);
   lid_raw_data_buffer.push_back(ptr);
   lid_header_time_buffer.push_back(cur_head_time);
   last_timestamp_lidar = cur_head_time;

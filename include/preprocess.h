@@ -169,6 +169,12 @@ public:
   // Units of the Velodyne per-point `time` field per millisecond: 1000 for
   // microseconds (default, original behaviour), 1 for ms, 0.001 for seconds.
   double velodyne_time_per_ms = 1000.0;
+  // Velodyne only: some drivers stamp the message at the END of the scan and
+  // give point times as negative offsets from it (e.g. M2DGR, -100..0 ms).
+  // FAST-LIVO2 expects the stamp at the scan start and offsets >= 0, so such
+  // scans are shifted to start at 0 and this holds the shift (ms, <= 0) that
+  // the caller adds to the message stamp. Zero for non-negative offsets.
+  double last_time_shift_ms = 0.0;
   bool feature_enabled, given_offset_time;
   ros::Publisher pub_full, pub_surf, pub_corn;
 
