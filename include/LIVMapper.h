@@ -194,6 +194,10 @@ public:
   int grid_size, patch_size, grid_n_width, grid_n_height, patch_pyrimid_level;
   double outlier_threshold;
   double plot_time;
+  // debug/patch_dump: write every selected spherical patch (camera, pixel,
+  // incidence) to Log/result/<seq>_patches.csv for figures. Logging only.
+  bool patch_dump_en = false;
+  ofstream fout_patches;
   int frame_cnt;
   double img_time_offset = 0.0;
   deque<PointCloudXYZI::Ptr> lid_raw_data_buffer;

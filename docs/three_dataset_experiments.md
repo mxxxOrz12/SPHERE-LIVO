@@ -55,6 +55,8 @@
 
 ### 2.3 M2DGR（15 次，先做准备）
 
+> **已扩展**：M2DGR 正式运行改按 `docs/m2dgr_omni_figures.md` 第 3 节执行（加 W95、Omni、O-LIO 三档，共 30 次，并出对比图）。准备工作和下面的配置不变。
+
 序列：`hall_02`、`gate_03`、`walk_01`（`E:\FastLIVO2_GS\data\M2DGR\`，原始 bag）。相机只用 `/camera/left`、`/camera/third`、`/camera/fourth`、`/camera/fifth`。
 
 **准备（不跑完整实验）**——补完阶段 A 遗留项：

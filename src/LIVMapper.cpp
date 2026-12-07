@@ -243,6 +243,7 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<vector<double>>("extrin_calib/Rcl", cameraextrinR, vector<double>());
   nh.param<double>("debug/plot_time", plot_time, -10);
   nh.param<int>("debug/frame_cnt", frame_cnt, 6);
+  nh.param<bool>("debug/patch_dump", patch_dump_en, false);
 
   nh.param<double>("publish/blind_rgb_points", blind_rgb_points, 0.01);
   nh.param<int>("publish/pub_scan_num", pub_scan_num, 1);
@@ -364,6 +365,11 @@ void LIVMapper::initializeFiles()
   {
     fout_vio_timing.open(std::string(ROOT_DIR) + "Log/result/" + seq_name + "_timing.csv", std::ios::out);
     fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio,appearance_writes,extra_view_ratio,camera_time_offsets_ms\n";
+    if (patch_dump_en)
+    {
+      fout_patches.open(std::string(ROOT_DIR) + "Log/result/" + seq_name + "_patches.csv", std::ios::out);
+      fout_patches << "timestamp,camera,u,v,incidence_deg\n";
+    }
   }
 }
 
@@ -1314,6 +1320,12 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
       {
         const V3D pc = camera_vios[index]->new_frame_->w2f(observation.point->center_w);
         incidence.push_back(std::atan2(std::hypot(pc.x(), pc.y()), pc.z()) * 180.0 / M_PI);
+        if (patch_dump_en && fout_patches.is_open())
+        {
+          const V2D px = camera_vios[index]->cam->world2cam(pc);
+          fout_patches << std::fixed << std::setprecision(6) << LidarMeasures.last_lio_update_time << ',' << index << ','
+                       << std::setprecision(2) << px.x() << ',' << px.y() << ',' << incidence.back() << '\n';
+        }
       }
     if (!incidence.empty())
     {

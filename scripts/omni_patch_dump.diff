@@ -1,0 +1,45 @@
+diff --git a/Omni-LIVO/src/vio.cpp b/Omni-LIVO/src/vio.cpp
+index 0a0a4be..f37666b 100755
+--- a/Omni-LIVO/src/vio.cpp
++++ b/Omni-LIVO/src/vio.cpp
+@@ -28,6 +28,9 @@
+  */
+ 
+ #include "vio.h"
++#include <cstdlib>
++#include <fstream>
++#include <iomanip>
+ 
+ VIOManager::VIOManager() {
+ }
+@@ -3471,6 +3474,30 @@ void VIOManager::processFrame(const std::vector<cv::Mat> &imgs,
+ 
+     double t1 = omp_get_wtime();
+     retrieveFromVisualSparseMap(imgs_cp, pg, feat_map);
++    {
++        // Logging only (SPHERE-LIVO figure patch): selected points of this
++        // frame, written when OMNI_PATCH_DUMP names an output CSV file.
++        static std::ofstream patch_dump;
++        static bool patch_dump_tried = false;
++        if (!patch_dump_tried) {
++            patch_dump_tried = true;
++            const char *path = std::getenv("OMNI_PATCH_DUMP");
++            if (path && *path) {
++                patch_dump.open(path, std::ios::out);
++                patch_dump << "timestamp,camera,u,v,incidence_deg\n";
++            }
++        }
++        if (patch_dump.is_open()) {
++            for (size_t i = 0; i < visual_submap->voxel_points.size(); ++i) {
++                const int c = visual_submap->camera_ids[i];
++                const V3D pf = new_frame_->T_f_w_[c] * visual_submap->voxel_points[i]->pos_;
++                const V2D px = cams[c]->world2cam(pf);
++                patch_dump << std::fixed << std::setprecision(6) << frame_timestamp << ',' << c << ','
++                           << std::setprecision(2) << px.x() << ',' << px.y() << ','
++                           << std::atan2(std::hypot(pf.x(), pf.y()), pf.z()) * 180.0 / M_PI << '\n';
++            }
++        }
++    }
+     double t2 = omp_get_wtime();
+     computeJacobianAndUpdateEKF(imgs_cp);
+     double t3 = omp_get_wtime();

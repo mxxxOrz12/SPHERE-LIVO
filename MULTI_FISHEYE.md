@@ -105,6 +105,12 @@ must use `half_map_size_m` with the same value.
 - `vio/img_point_cov`, `vio/patch_size`, `vio/max_iterations`: photometric noise,
   patch size and iterations of the joint update.
 
+Logging only: `debug/patch_dump: true` (default false) writes every selected
+patch of every frame to `Log/result/<seq_name>_patches.csv`
+(`timestamp,camera,u,v,incidence_deg`). `scripts/plot_comparison_figures.py`
+turns these files into patch overlays and incidence histograms;
+`scripts/omni_patch_dump.diff` adds the same log to Omni-LIVO.
+
 Everything else is fixed in `include/sphere_constants.h` or derived from the
 budget: the selection shortlist is three candidates per budgeted observation and
 each camera inserts a quarter of the budget into the map per frame. The Huber
