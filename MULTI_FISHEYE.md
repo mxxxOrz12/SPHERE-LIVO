@@ -43,6 +43,10 @@ that camera's IMU-to-camera extrinsic for the frame
 trigger, so any images inside the `sync_tolerance` window may form a group;
 keep the window below the camera period so that each camera contributes one
 image per group. The timing CSV column `camera_time_offsets_ms` logs each dt.
+The last timing CSV column `camera_accepted` logs how many patches each
+camera kept in the final linearization of the visual update (camera order,
+";"-separated); divide by `camera_quotas` for a per-camera acceptance rate and
+use `guard_status` to keep only committed updates.
 
 ## Lenses wider than 180 degrees
 

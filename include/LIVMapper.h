@@ -110,6 +110,10 @@ public:
   int last_active_spherical_cameras = 0;
   std::string last_active_camera_ids;
   std::string last_camera_quotas;
+  // Patches each camera kept in the final linearization of the visual update
+  // (";"-separated, camera order); empty when no final linearization ran.
+  // Use guard_status to tell committed updates from rejected ones.
+  std::string last_camera_accepted;
   double last_lidar_weak_ratio = -1.0;
   int last_visual_guard_accepted_steps = 0;
   int last_visual_guard_rejected_steps = 0;

@@ -364,7 +364,7 @@ void LIVMapper::initializeFiles()
   if (multi_fisheye_en)
   {
     fout_vio_timing.open(std::string(ROOT_DIR) + "Log/result/" + seq_name + "_timing.csv", std::ios::out);
-    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio,appearance_writes,extra_view_ratio,camera_time_offsets_ms\n";
+    fout_vio_timing << "timestamp,mode,cameras,selected_patches,vio_ms,map_points,active_ids,lidar_weak_ratio,accepted_patches,camera_quotas,temporal_selected_patches,guard_accepted_steps,guard_rejected_steps,guard_backtracks,guard_initial_cost,guard_final_cost,guard_status,incremental_pool_size,geometry_rejections,brightness_gains,brightness_biases,brightness_fit_rejections,brightness_bound_fits,selected_incidence_p50,selected_incidence_p90,selected_high_incidence_ratio,appearance_writes,extra_view_ratio,camera_time_offsets_ms,camera_accepted\n";
     if (patch_dump_en)
     {
       fout_patches.open(std::string(ROOT_DIR) + "Log/result/" + seq_name + "_patches.csv", std::ios::out);
@@ -578,7 +578,8 @@ void LIVMapper::handleVIO()
                     << last_brightness_fit_rejections << ',' << last_brightness_bound_fits << ','
                     << last_selected_incidence_p50 << ',' << last_selected_incidence_p90 << ','
                     << last_selected_high_incidence_ratio << ',' << last_appearance_writes << ','
-                    << last_extra_view_ratio << ',' << last_camera_time_offsets_ms << '\n';
+                    << last_extra_view_ratio << ',' << last_camera_time_offsets_ms << ','
+                    << last_camera_accepted << '\n';
   }
   // All camera images share a capture time. Reproject using the final fused
   // state, including the updates from cameras processed later in the group.
@@ -1181,6 +1182,7 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
   last_active_spherical_cameras = 0;
   last_active_camera_ids.clear();
   last_camera_quotas.clear();
+  last_camera_accepted.clear();
   last_temporal_selected_spherical_patches = 0;
   last_lidar_weak_ratio = -1.0;
   last_visual_guard_accepted_steps = 0;
@@ -1512,10 +1514,21 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
     visual_gradient.setZero();
     double final_cost = 0;
     accepted_patches = 0;
+    std::vector<int> camera_accepted(camera_vios.size(), 0);
     for (size_t index : indices)
+    {
+      const int before = accepted_patches;
       camera_vios[index]->linearizeSpherical(posterior_visual_information, visual_gradient,
                                              final_cost, accepted_patches);
+      camera_accepted[index] = accepted_patches - before;
+    }
     last_accepted_spherical_patches = accepted_patches;
+    {
+      std::ostringstream accepted_log;
+      for (size_t i = 0; i < camera_accepted.size(); ++i)
+        accepted_log << (i ? ";" : "") << camera_accepted[i];
+      last_camera_accepted = accepted_log.str();
+    }
     if (accepted_patches < sphere::kMinSupportPatches || !posterior_visual_information.allFinite())
     {
       _state = prior_state;
