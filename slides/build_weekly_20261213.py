@@ -270,23 +270,22 @@ renumber(s)
 
 # ---------------------------------------------------------------- slide 5
 s = new_slide('5. 数据采集平台')
-textbox(s, 0.67, 1.3, 5.9, 5.8, [
-    para('主控：树莓派 5'),
-    para('LiDAR：Livox Avia', before=14),
-    para('相机：海康 MV-CB013-A0UC-S + 鱼眼镜头', before=14),
-    para('已完成两类传感器接入，可录制 ROS bag', before=14),
-    para('[待补] 系统与 ROS 版本、各话题频率、时间同步方式', before=14),
+textbox(s, 0.67, 1.3, 5.6, 5.8, [
+    para('主控：树莓派 5，ROS1 Noetic'),
+    para(f'LiDAR：Livox Avia，点云 10{NBSP}Hz，内置 IMU 200{NBSP}Hz', before=16),
+    para(f'相机：海康 MV-CB013-A0UC-S，图像 10{NBSP}Hz', before=16),
+    para('镜头：185° 鱼眼', before=16),
+    para('已完成两类传感器接入，可在 RViz 中同时显示，并录制 ROS bag', before=16),
+    para('镜头视场超过 180°，可用于验证宽视场鱼眼模型', before=16),
+    para('相机与 LiDAR 尚未时间同步', before=16),
 ])
-ph = s.shapes.add_shape(1, Inches(6.9), Inches(1.4), Inches(6.13), Inches(5.6))
-ph.fill.background()
-ph.line.color.rgb = __import__('pptx.dml.color', fromlist=['RGBColor']).RGBColor(0xBC, 0xBC, 0xBC)
-ph.name = 'Photo placeholder'
-body = ph._element.find(qn('p:txBody'))
-for child in list(body):
-    body.remove(child)
-etree.SubElement(body, qn('a:bodyPr'), anchor='ctr')
-etree.SubElement(body, qn('a:lstStyle'))
-body.append(para('[平台照片待补]', bullet=False, align='ctr'))
+import os
+pic = s.shapes.add_picture(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'platform_rviz.png'),
+                           Inches(6.55), Inches(1.4), width=Inches(6.48))
+pic.name = 'Platform RViz'
+textbox(s, 6.55, 1.4 + pic.height / 914400 + 0.15, 6.48, 0.5, [
+    para('RViz 中的 Avia 点云（左）与鱼眼图像（右）', bullet=False, align='ctr'),
+])
 renumber(s)
 
 # ---------------------------------------------------------------- slide 6
