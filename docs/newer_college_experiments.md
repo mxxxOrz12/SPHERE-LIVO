@@ -73,7 +73,11 @@ Omni-LIVO 论文在 Newer College 多相机扩展数据（Ouster OS0-128 + Alpha
 ### A5. 时间同步
 
 - 统计同一组相机的时间戳最大差（P50/P95/最大值）。P95 小于 1 ms 视为硬件同步，SPHERE 设 `multi_fisheye/time_compensation: false`；否则设 `true`，`sync_tolerance` 按 M2DGR 的做法设置。
-- 粗查相机、LiDAR、IMU 之间的时间偏移；超过 10 ms 时汇报。
+- 检查相机、LiDAR、IMU 是否在同一时钟下。这里的"时间偏移"指**时钟偏差**，不是相邻采样的时间间隔：
+  - 相机曝光时刻与 LiDAR 帧起点之间的相位差不需要接近 0。SPHERE 在 `sync_packages` 中把 LIO 状态切到每帧图像的时刻（`src/LIVMapper.cpp` 中 `img_capture_time`），任意相位都能处理；
+  - "LiDAR 帧与最近一帧图像的时间差"只反映两路传感器的相位，大于 10 ms 不是停下的理由；
+  - 需要检查的是：这个时间差在整条序列中是否稳定（例如按 10 s 分段，看中位数是否随时间单调漂移），以及官方标定中的相机-IMU 时间偏移（如 Kalibr 的 `timeshift_cam_imu`）是否超过 10 ms；
+  - 只有出现单调漂移、跳变，或官方标定给出的时钟偏差超过 10 ms 时才汇报。
 
 ### A6. 真值与评测
 
@@ -155,7 +159,7 @@ Omni-LIVO 论文在 Newer College 多相机扩展数据（Ouster OS0-128 + Alpha
 
 - 点云字段类型与 `ouster_ros::Point` 不一致，或 `t` 单位不是纳秒；
 - 相机模型不是 `pinhole-equi`，或投影检查对不上；
-- 相机、LiDAR、IMU 之间时间偏移超过 10 ms；
+- 相机、LiDAR、IMU 之间存在超过 10 ms 的时钟偏差，或时间差随时间漂移、跳变（相邻采样的相位差不算，见 A5）；
 - 真值坐标系无法从官方标定确定；
 - Omni 的点时间处理出现单位错误；
 - SPHERE 在任一序列上发散（ATE 超过 S-LIO 的 3 倍，或轨迹明显飞出）。
