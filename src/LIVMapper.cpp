@@ -113,8 +113,9 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
     nh.param<int>("multi_fisheye/frame_stride", camera_frame_stride, 1);
     nh.param<int>("multi_fisheye/frame_phase", camera_frame_phase, 0);
     nh.param<bool>("multi_fisheye/time_compensation", camera_time_compensation_en, false);
-    if (camera_count < 2 || camera_count > 6 || camera_sync_tolerance <= 0.0 || camera_frame_stride < 1)
-      throw std::runtime_error("multi_fisheye requires 2-6 cameras, positive sync_tolerance and frame_stride >= 1");
+    // One camera is allowed for the single-camera ablation (config/ablation/single_camera.yaml).
+    if (camera_count < 1 || camera_count > 6 || camera_sync_tolerance <= 0.0 || camera_frame_stride < 1)
+      throw std::runtime_error("multi_fisheye requires 1-6 cameras, positive sync_tolerance and frame_stride >= 1");
     for (int i = 0; i < camera_count; ++i)
     {
       const std::string ns = "multi_fisheye/cam" + std::to_string(i);

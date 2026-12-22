@@ -2,7 +2,7 @@
 # intentionally NOT runnable: fill every camera topic and calibration first.
 multi_fisheye:
   enabled: true
-  camera_count: 3
+  camera_count: 3  # 1-6; cam0 .. cam(N-1) are used
   sync_tolerance: 0.005  # maximum spread between camera timestamps, seconds
   compressed_images: false  # true for sensor_msgs/CompressedImage topics
   frame_stride: 1  # keep one of every N complete, synchronized camera groups

@@ -65,8 +65,9 @@ rejected at start-up, so configurations from earlier versions fail loudly
 instead of silently running a different method.
 
 Ablations overlay one file from `config/ablation` on the method configuration:
-`fastlivo2_baseline`, `no_shared_map`, `no_geometry_support`,
-`no_brightness_model` and `texture_selection`.
+`no_vision`, `single_camera` (cam0 only), `fastlivo2_baseline`, `no_shared_map`,
+`no_geometry_support`, `no_brightness_model`, `texture_selection` and
+`pinhole_jacobian`.
 
 ```bash
 roslaunch fast_livo mapping_sphere.launch \

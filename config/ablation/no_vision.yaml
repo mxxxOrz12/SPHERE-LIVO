@@ -1,0 +1,3 @@
+# Ablation "w/o vision": LiDAR-inertial odometry of this system, no images.
+common:
+  img_en: 0
