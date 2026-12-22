@@ -2,6 +2,7 @@
 
 > 交给执行实验的智能体（下称"执行者"）。
 > 代码：SPHERE-LIVO 分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交。
+> **暂停中**：Stairs 上 Ours 发散，先完成 `docs/stairs_divergence_check.md`，等确认后再继续。
 > 报告写法遵守 `docs/skills/experiment-report/SKILL.md`。
 
 ---
@@ -62,7 +63,7 @@
 
 1. **一次编译**：编译最新提交，运行全部单元测试并保存输出原文。88 次运行全部用同一个二进制，不引用旧批次的结果。
 2. 方法参数一律用 `config/sphere_method.yaml`，变体只通过 `config/ablation/` 中的文件切换，不另外改任何参数。
-3. 传感器配置沿用已有的：Hilti 用三数据集批次的原始分辨率配置，Newer College 用 `config/ncd/ncd_sphere.yaml` 及冻结的 LiDAR/IMU 参数。
+3. 传感器配置沿用已有的：Hilti 用三数据集批次的原始分辨率配置，Newer College 用 `config/ncd/ncd_sphere.yaml`，LiDAR/IMU 参数按采集批次选用（`docs/stairs_divergence_check.md` 第 4 节）。
 4. 所有相机 `scale: 1.0`；`map_sliding_en: true`，`half_map_size_m: 30`。
 5. 回放 0.5×。某条序列有任一变体覆盖检查不通过时，该序列的全部变体改用 0.2× 重跑。
 6. 评测脚本、对齐方式和真值与之前各批次相同。exp06、exp16 报稠密 ATE，exp09 报稀疏位置 RMSE。
