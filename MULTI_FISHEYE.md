@@ -31,6 +31,15 @@ The launch file loads the LiDAR and rig files, then the shared method
 configuration `config/sphere_method.yaml`. Keep method parameters out of the rig
 file; pass `ablation:=<name>` to overlay a file from `config/ablation`.
 
+## Repeatable starts
+
+FAST-LIVO2 discards IMU messages and images until the first LiDAR scan arrives,
+so replays of one bag start from slightly different IMU data and their
+trajectories differ. SPHERE-LIVO decides by time stamps instead
+(`include/start_gate.h`): IMU data after the start of the first scan and images
+after its end are used, whatever the arrival order. Start `rosbag play` with
+`--wait-for-subscribers` so that no message is lost at the beginning.
+
 ## Unsynchronized cameras
 
 `multi_fisheye/time_compensation: true` (default false) handles rigs whose

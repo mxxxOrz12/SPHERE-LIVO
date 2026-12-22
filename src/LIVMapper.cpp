@@ -983,6 +983,15 @@ void LIVMapper::RGBpointBodyLidarToIMU(PointType const *const pi, PointType *con
   po->intensity = pi->intensity;
 }
 
+// Caller holds mtx_buffer.
+void LIVMapper::openStartGate(double scan_start, const PointCloudXYZI &scan)
+{
+  if (scan.empty() || !start_gate.onScan(scan_start, scan_start + scan.points.back().curvature / 1000.0)) return;
+  start_gate.dropEarlyImu(imu_buffer, [](const sensor_msgs::Imu::ConstPtr &imu) { return imu->header.stamp.toSec(); });
+  printf("[ Start ] first scan %.6f to %.6f, %zu IMU messages held\n",
+         start_gate.scanStart(), start_gate.scanEnd(), imu_buffer.size());
+}
+
 void LIVMapper::standard_pcl_cbk(const sensor_msgs::PointCloud2::ConstPtr &msg)
 {
   if (!lidar_en) return;
@@ -1003,6 +1012,7 @@ void LIVMapper::standard_pcl_cbk(const sensor_msgs::PointCloud2::ConstPtr &msg)
   lid_raw_data_buffer.push_back(ptr);
   lid_header_time_buffer.push_back(cur_head_time);
   last_timestamp_lidar = cur_head_time;
+  openStartGate(cur_head_time, *ptr);
 
   mtx_buffer.unlock();
   sig_buffer.notify_all();
@@ -1046,6 +1056,7 @@ void LIVMapper::livox_pcl_cbk(const livox_ros_driver::CustomMsg::ConstPtr &msg_i
   lid_raw_data_buffer.push_back(ptr);
   lid_header_time_buffer.push_back(cur_head_time);
   last_timestamp_lidar = cur_head_time;
+  openStartGate(cur_head_time, *ptr);
 
   mtx_buffer.unlock();
   sig_buffer.notify_all();
@@ -1055,13 +1066,14 @@ void LIVMapper::imu_cbk(const sensor_msgs::Imu::ConstPtr &msg_in)
 {
   if (!imu_en) return;
 
-  if (last_timestamp_lidar < 0.0) return;
+  // The driver fix below needs a LiDAR stamp. Otherwise early messages are held.
+  if (last_timestamp_lidar < 0.0 && ros_driver_fix_en) return;
   // ROS_INFO("get imu at time: %.6f", msg_in->header.stamp.toSec());
   sensor_msgs::Imu::Ptr msg(new sensor_msgs::Imu(*msg_in));
   msg->header.stamp = ros::Time().fromSec(msg->header.stamp.toSec() - imu_time_offset);
   double timestamp = msg->header.stamp.toSec();
 
-  if (fabs(last_timestamp_lidar - timestamp) > 0.5 && (!ros_driver_fix_en))
+  if (last_timestamp_lidar >= 0.0 && fabs(last_timestamp_lidar - timestamp) > 0.5 && (!ros_driver_fix_en))
   {
     ROS_WARN("IMU and LiDAR not synced! delta time: %lf .\n", last_timestamp_lidar - timestamp);
   }
@@ -1088,9 +1100,16 @@ void LIVMapper::imu_cbk(const sensor_msgs::Imu::ConstPtr &msg_in)
   //   return;
   // }
 
+  if (!start_gate.acceptImu(timestamp))
+  {
+    mtx_buffer.unlock();
+    return;
+  }
+
   last_timestamp_imu = timestamp;
 
   imu_buffer.push_back(msg);
+  start_gate.limitHeldImu(imu_buffer, [](const sensor_msgs::Imu::ConstPtr &imu) { return imu->header.stamp.toSec(); });
   // cout<<"got imu: "<<timestamp<<" imu size "<<imu_buffer.size()<<endl;
   mtx_buffer.unlock();
   if (imu_prop_enable)
@@ -1135,7 +1154,6 @@ void LIVMapper::img_cbk(const sensor_msgs::ImageConstPtr &msg_in, size_t camera_
   double msg_header_time = msg_in->header.stamp.toSec() + img_time_offset;
   if (multi_fisheye_en)
   {
-    if (last_timestamp_lidar < 0) return;
     try { enqueueMultiFisheyeImage(getImageFromMsg(msg_in), msg_header_time, camera_id); }
     catch (const std::exception &error)
     {
@@ -1600,8 +1618,7 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
 
 void LIVMapper::compressed_img_cbk(const sensor_msgs::CompressedImageConstPtr &msg, size_t camera_id)
 {
-  if (!img_en || !multi_fisheye_en || last_timestamp_lidar < 0 ||
-      camera_id >= static_cast<size_t>(camera_count)) return;
+  if (!img_en || !multi_fisheye_en || camera_id >= static_cast<size_t>(camera_count)) return;
   if (msg->data.empty()) return;
   try
   {
@@ -1632,8 +1649,11 @@ void LIVMapper::enqueueMultiFisheyeImage(const cv::Mat &image, double timestamp,
     if (queue.size() > kImageQueueLength)
     {
       queue.pop_front();
-      ROS_WARN_THROTTLE(5.0, "Multi-fisheye image queue overflow; check camera synchronization");
+      if (start_gate.open())
+        ROS_WARN_THROTTLE(5.0, "Multi-fisheye image queue overflow; check camera synchronization");
     }
+    // Images are held until the first scan is known (see start_gate.h).
+    if (!start_gate.open()) return;
     while (true)
     {
       bool complete = true;
@@ -1670,6 +1690,8 @@ void LIVMapper::enqueueMultiFisheyeImage(const cv::Mat &image, double timestamp,
         buffer.pop_front();
       }
       group_time /= camera_count;
+      // Not counted by frame_stride, so the phases do not depend on arrival order.
+      if (!start_gate.acceptImage(group_time)) continue;
       // Downsample complete rig groups, not independent camera streams.
       {
         const int stride = hilti_en ? 4 : camera_frame_stride;
