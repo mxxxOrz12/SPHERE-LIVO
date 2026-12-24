@@ -205,7 +205,7 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<double>("imu/gyr_cov", gyr_cov, 1.0);
   nh.param<double>("imu/acc_cov", acc_cov, 1.0);
   nh.param<int>("imu/imu_int_frame", imu_int_frame, 3);
-  nh.param<double>("imu/init_acc_sigma", init_acc_sigma, 0.1);
+  nh.param<double>("imu/init_acc_sigma", init_acc_sigma, 0.0031622776601683794);
   if (!std::isfinite(init_acc_sigma) || init_acc_sigma <= 0.0)
     throw std::runtime_error("imu/init_acc_sigma must be positive (m/s^2)");
   nh.param<bool>("imu/imu_en", imu_en, false);
@@ -332,11 +332,11 @@ void LIVMapper::initializeComponents()
   p_imu->set_acc_bias_cov(V3D(0.0001, 0.0001, 0.0001));
   p_imu->set_imu_init_frame_num(imu_int_frame);
 
-  // Initial uncertainty of the accelerometer bias and of gravity. Both come
-  // from a few IMU messages, so any acceleration at the start (0.1-0.2 m/s^2
-  // for a handheld rig) goes into the gravity direction and into the scale
-  // that normalizes all later accelerations. The FAST-LIVO2 value, 0.003
-  // m/s^2, is so tight that the filter carries this error for minutes.
+  // Initial uncertainty of the accelerometer bias and of gravity. The default
+  // is the FAST-LIVO2 value (variance 1e-5). It is tighter than the real error
+  // when the rig moves at the start, which can make a run diverge; but 0.1
+  // m/s^2 made Newer College Quad-Hard diverge with images on. See
+  // docs/stairs_divergence_check.md before changing it.
   _state.cov.block<6, 6>(13, 13) = MD(6, 6)::Identity() * init_acc_sigma * init_acc_sigma;
 
   if (!imu_en) p_imu->disable_imu();
