@@ -1,4 +1,4 @@
 # Diagnostic, not a paper ablation: the FAST-LIVO2 initial covariance (1e-5) of
 # the accelerometer bias and gravity, to compare with imu/init_acc_sigma: 0.1.
 imu:
-  init_acc_sigma: 0.00316227766
+  init_acc_sigma: 0.0031622776601683794  # squares to exactly 1.0e-5
