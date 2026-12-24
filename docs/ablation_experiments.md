@@ -2,7 +2,7 @@
 
 > 交给执行实验的智能体（下称"执行者"）。
 > 代码：SPHERE-LIVO 分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交。
-> **暂停中**：Stairs 上 Ours 发散，先完成 `docs/stairs_divergence_check.md`，等确认后再继续。
+> **开始条件**：先通过 `docs/stairs_divergence_check.md` 第 6.3 节的验证。全部运行用同一个新二进制，验证之前的 Ours 和 w/o vision 结果都不沿用。
 > 报告写法遵守 `docs/skills/experiment-report/SKILL.md`。
 
 ---

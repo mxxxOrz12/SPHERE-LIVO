@@ -40,6 +40,12 @@ trajectories differ. SPHERE-LIVO decides by time stamps instead
 after its end are used, whatever the arrival order. Start `rosbag play` with
 `--wait-for-subscribers` so that no message is lost at the beginning.
 
+`imu/init_acc_sigma` (default 0.1 m/s^2) is the initial standard deviation of the
+accelerometer bias and of gravity. Both come from the first 30 or so IMU
+messages; if the rig moves then, they are wrong by about this much. With the
+FAST-LIVO2 value (0.003) the filter carries that error for minutes, which made
+one Newer College stairs run diverge.
+
 ## Unsynchronized cameras
 
 `multi_fisheye/time_compensation: true` (default false) handles rigs whose

@@ -556,11 +556,14 @@ void ImuProcess::Process2(LidarMeasureGroup &lidar_meas, StatesGroup &stat, Poin
   if (imu_need_init)
   {
     double pcl_end_time = lidar_meas.lio_vio_flg == LIO ? meas.lio_time : meas.vio_time;
-    // lidar_meas.last_lio_update_time = pcl_end_time;
-
     if (meas.imu.empty()) { return; };
     /// The very first lidar frame
     IMU_init(meas, stat, init_iter_num);
+
+    // The first propagation starts here. Without this, the first scan used for
+    // the map gets wrong point times and is not motion compensated.
+    last_prop_end_time = pcl_end_time;
+    lidar_meas.last_lio_update_time = pcl_end_time;
 
     imu_need_init = true;
 
