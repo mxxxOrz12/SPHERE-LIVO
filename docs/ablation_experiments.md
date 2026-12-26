@@ -3,6 +3,7 @@
 > 交给执行实验的智能体（下称"执行者"）。
 > 代码：SPHERE-LIVO 分支 `claude/affectionate-einstein-6xq4zp` 上包含本文件的提交。
 > **方法已定稿**，说明见 `docs/stairs_divergence_check.md` 第 9 节。全部运行用包含该节的提交重新编译的同一个二进制，之前的 Ours 和 w/o vision 结果都不沿用。
+> **第一步已完成，第二步取消**，改为相机数量消融，见 `docs/dataset_configs.md` 第 5 节。
 > 报告写法遵守 `docs/skills/experiment-report/SKILL.md`。
 
 ---
