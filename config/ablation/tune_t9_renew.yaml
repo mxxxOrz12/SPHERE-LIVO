@@ -1,0 +1,8 @@
+# Tuning test on config/sphere_fastlivo2.yaml, not an ablation of the paper: T2
+# (img_point_cov 100, 8x8 patches, budget 300) with outdated references replaced.
+innovations:
+  total_patch_budget: 300
+  renew_reference: true
+vio:
+  img_point_cov: 100
+  patch_size: 8

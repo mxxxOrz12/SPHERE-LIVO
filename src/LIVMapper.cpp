@@ -85,13 +85,15 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<bool>("innovations/fisheye_jacobian", fisheye_jacobian_en, true);
   nh.param<bool>("innovations/multi_view_appearance", multi_view_appearance_en, false);
   nh.param<bool>("innovations/visual_pose_only", visual_pose_only_en, false);
+  nh.param<bool>("innovations/best_texture_point", best_texture_point_en, false);
+  nh.param<bool>("innovations/renew_reference", renew_reference_en, false);
   {
     // Earlier experimental switches no longer exist; never ignore them silently.
     static const std::set<std::string> supported = {
         "spherical_patch", "shared_spherical_map", "spherical_geometry_support",
         "spherical_shared_brightness", "information_selection", "spherical_min_zncc",
         "max_active_cameras", "total_patch_budget", "spherical_map_max_points", "fisheye_jacobian",
-        "multi_view_appearance", "visual_pose_only"};
+        "multi_view_appearance", "visual_pose_only", "best_texture_point", "renew_reference"};
     XmlRpc::XmlRpcValue innovations;
     if (nh.getParam("innovations", innovations) && innovations.getType() == XmlRpc::XmlRpcValue::TypeStruct)
       for (auto it = innovations.begin(); it != innovations.end(); ++it)
@@ -322,6 +324,8 @@ void LIVMapper::initializeComponents()
     manager->spherical_geometry_support_en = spherical_geometry_support_en;
     manager->fisheye_jacobian_en = fisheye_jacobian_en;
     manager->multi_view_appearance_en = multi_view_appearance_en;
+    manager->best_texture_point_en = best_texture_point_en;
+    manager->renew_reference_en = renew_reference_en;
     manager->spherical_brightness_en = spherical_brightness_en;
     manager->spherical_min_zncc = spherical_min_zncc;
     if (i > 0 && spherical_patch_en && shared_spherical_map_en)

@@ -48,6 +48,17 @@ inline int selectAppearanceView(const Eigen::Vector3d &center, const Eigen::Vect
   return best;
 }
 
+// True when a patch created from reference_origin should be replaced by one seen
+// from new_origin: the viewing direction changed by more than max_angle_rad, so
+// an error of the patch depth shifts it sideways, or the camera is now closer
+// than distance_ratio times the original distance and sees finer texture.
+inline bool referenceOutdated(const Eigen::Vector3d &center, const Eigen::Vector3d &reference_origin,
+                              const Eigen::Vector3d &new_origin, double max_angle_rad, double distance_ratio)
+{
+  return viewCosine(center, reference_origin, new_origin) < std::cos(max_angle_rad) ||
+         (center - new_origin).norm() < distance_ratio * (center - reference_origin).norm();
+}
+
 // Where a snapshot taken from new_origin should go. Returns -2 when an
 // existing appearance (insertion or extra) already lies within min_angle of
 // this viewing direction, -1 to append while fewer than max_extras exist,

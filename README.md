@@ -56,7 +56,7 @@ Each run loads two files:
 - a **sensor configuration** per dataset or rig: topics, LiDAR/IMU settings,
   camera calibration and outputs (for example `config/sphere_oxford.yaml`);
 - the **method configuration** `config/sphere_method.yaml`, identical for every
-  dataset. It holds the nine SPHERE-LIVO parameters and the three visual-update
+  dataset. It holds the nine SPHERE-LIVO parameters (plus switches under test, off by default) and the three visual-update
   settings (`img_point_cov`, `patch_size`, `max_iterations`).
 
 Fixed constants, and the quantities derived from the method parameters, are

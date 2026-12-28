@@ -63,6 +63,15 @@ int main()
   check(!sphere::appearanceSnapshotAcceptable(candidate, reference, 0.9, 1e9), "reversed pattern rejected by ZNCC");
   check(!sphere::appearanceSnapshotAcceptable(std::vector<float>(15, 1.f), reference, 0.0, 1e9), "size mismatch rejected");
 
+  // Reference renewal: direction change above 20 degrees, or much closer.
+  const double max_angle = 20.0 * M_PI / 180.0;
+  check(!sphere::referenceOutdated(center, insertion, insertion, max_angle, 0.7), "same view is kept");
+  check(!sphere::referenceOutdated(center, insertion, around(15), max_angle, 0.7), "15 deg is kept");
+  check(sphere::referenceOutdated(center, insertion, around(25), max_angle, 0.7), "25 deg is outdated");
+  check(!sphere::referenceOutdated(center, insertion, center + 0.8 * (insertion - center), max_angle, 0.7), "0.8 distance is kept");
+  check(sphere::referenceOutdated(center, insertion, center + 0.6 * (insertion - center), max_angle, 0.7), "0.6 distance is outdated");
+  check(!sphere::referenceOutdated(center, insertion, center + 2.0 * (insertion - center), max_angle, 0.7), "farther is kept");
+
   if (failures) { std::printf("%d check(s) failed\n", failures); return EXIT_FAILURE; }
   std::printf("all spherical appearance checks passed\n");
   return EXIT_SUCCESS;

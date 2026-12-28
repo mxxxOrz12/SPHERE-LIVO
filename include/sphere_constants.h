@@ -43,6 +43,11 @@ constexpr double kAppearanceMinAngleDeg = 15.0;
 constexpr double kAppearanceMinZncc = 0.9;
 constexpr double kAppearanceMaxMse = 100.0; // intensity^2
 
+// Reference renewal (innovations/renew_reference): a patch is replaced when the
+// camera sees it from a clearly different direction, or from much closer.
+constexpr double kRenewAngleDeg = 20.0;
+constexpr double kRenewDistanceRatio = 0.7;
+
 // LiDAR points probed per camera and frame for map lookup and insertion.
 constexpr int kProbeBudget = 2048;
 } // namespace sphere

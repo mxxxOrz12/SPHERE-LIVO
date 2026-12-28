@@ -1,0 +1,8 @@
+# Tuning test on config/sphere_fastlivo2.yaml, not an ablation of the paper: T2
+# (img_point_cov 100, 8x8 patches, budget 300) with a looser correspondence gate.
+innovations:
+  total_patch_budget: 300
+  spherical_min_zncc: 0.5
+vio:
+  img_point_cov: 100
+  patch_size: 8

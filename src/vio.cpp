@@ -788,6 +788,8 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
   struct Candidate { size_t index; double score; };
   std::vector<Candidate> choices;
   std::unordered_set<VOXEL_LOCATION> visited;
+  std::unordered_set<VOXEL_LOCATION> filled; // voxels given a patch in this call
+  const V3D camera_origin = new_frame_->f2w(V3D::Zero());
   const size_t max_probes = sphere::kProbeBudget;
   const size_t step = std::max<size_t>(1, (points.size() + max_probes - 1) / max_probes);
   for (size_t i = 0; i < points.size(); i += step)
@@ -795,7 +797,13 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
     const auto &point = points[i];
     if (point.normal.squaredNorm() < 0.5) continue;
     const VOXEL_LOCATION key = sphericalVoxelKey(point.point_w);
-    if (!visited.insert(key).second || spherical_map->voxels.count(key)) continue;
+    if (!visited.insert(key).second && !best_texture_point_en) continue;
+    const auto existing = spherical_map->voxels.find(key);
+    if (existing != spherical_map->voxels.end() &&
+        !(renew_reference_en &&
+          sphere::referenceOutdated(existing->second->center_w, existing->second->geometry_origin_w, camera_origin,
+                                    sphere::kRenewAngleDeg * M_PI / 180.0, sphere::kRenewDistanceRatio)))
+      continue;
     const V3D camera_point = new_frame_->w2f(point.point_w);
     if (sphericalHidden(camera_point)) continue;
     const V2D pixel = cam->world2cam(camera_point);
@@ -826,7 +834,10 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
       association = &(*spherical_plane_associations)[source.visual_plane_index];
     }
     const VOXEL_LOCATION key = sphericalVoxelKey(source.point_w);
-    if (spherical_map->voxels.count(key)) continue;
+    // Choices are sorted by gradient, so with best_texture_point a voxel takes
+    // its strongest point that yields a valid patch.
+    if (filled.count(key)) continue;
+    const bool occupied = spherical_map->voxels.count(key) > 0; // then its reference is outdated
     const V3D normal_w = source.normal.normalized();
     // A whole planar patch should lie on the fitted LiDAR surface, not on
     // the parallel plane passing through a noisy individual range return.
@@ -895,7 +906,8 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
     }
     if (!valid) { ++spherical_geometry_rejections; continue; }
     spherical_map->voxels[key] = patch;
-    spherical_map->insertion_order.push_back(key);
+    if (!occupied) spherical_map->insertion_order.push_back(key);
+    filled.insert(key);
     while (spherical_map->voxels.size() > spherical_map->max_points)
     {
       spherical_map->voxels.erase(spherical_map->insertion_order.front());

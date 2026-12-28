@@ -196,6 +196,11 @@ public:
   // Keep extra reference appearances from other viewing directions and match
   // each observation against the closest one (default off).
   bool multi_view_appearance_en = false;
+  // Map insertion (both default off): take the point with the strongest image
+  // gradient of each voxel instead of the first one, and replace patches whose
+  // reference view is outdated (see sphere::referenceOutdated).
+  bool best_texture_point_en = false;
+  bool renew_reference_en = false;
   // Capture-time compensation: this camera's image was taken dt seconds after
   // the state time. Folds the body motion over dt into the IMU-to-camera
   // extrinsic used for this frame (see camera_time_compensation.h); dt = 0
