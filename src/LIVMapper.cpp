@@ -130,7 +130,7 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
       int width = 0, height = 0;
       double fx = 0.0, fy = 0.0, cx = 0.0, cy = 0.0, scale = 0.0;
       if (!nh.getParam(ns + "/cam_model", model) ||
-          (model != "EquidistantCamera" && model != "WideFisheyeCamera") ||
+          (model != "EquidistantCamera" && model != "WideFisheyeCamera" && model != "Pinhole") ||
           !nh.getParam(ns + "/cam_width", width) || width <= 0 ||
           !nh.getParam(ns + "/cam_height", height) || height <= 0 ||
           !nh.getParam(ns + "/cam_fx", fx) || !std::isfinite(fx) || fx <= 0.0 ||
@@ -138,14 +138,18 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
           !nh.getParam(ns + "/cam_cx", cx) || cx < 0.0 || cx >= width ||
           !nh.getParam(ns + "/cam_cy", cy) || cy < 0.0 || cy >= height ||
           !nh.getParam(ns + "/scale", scale) || !std::isfinite(scale) || scale <= 0.0)
-        throw std::runtime_error("Invalid equidistant fisheye calibration: " + ns);
+        throw std::runtime_error("Invalid camera calibration: " + ns);
       WideCameraConfig wide;
       int coefficient_index = 0;
-      for (const char *coefficient : {"k1", "k2", "k3", "k4"})
+      // Pinhole: OpenCV radial-tangential coefficients k1, k2, p1, p2, named as in vikit.
+      const std::vector<std::string> coefficients = model == "Pinhole" ?
+          std::vector<std::string>{"cam_d0", "cam_d1", "cam_d2", "cam_d3"} :
+          std::vector<std::string>{"k1", "k2", "k3", "k4"};
+      for (const std::string &coefficient : coefficients)
       {
         double value = 0.0;
         if (!nh.getParam(ns + "/" + coefficient, value) || !std::isfinite(value))
-          throw std::runtime_error("Missing or invalid fisheye distortion coefficient: " + ns + "/" + coefficient);
+          throw std::runtime_error("Missing or invalid distortion coefficient: " + ns + "/" + coefficient);
         wide.k[coefficient_index++] = value;
       }
       if (model == "WideFisheyeCamera")

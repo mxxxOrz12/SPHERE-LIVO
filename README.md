@@ -110,6 +110,17 @@ For another rig, see [camera and method notes](MULTI_FISHEYE.md) and
 `config/multi_fisheye.template.yaml`. The template contains intentionally invalid
 calibration values and must be filled before use.
 
+## FAST-LIVO2 dataset example (one pinhole camera)
+
+`config/sphere_fastlivo2.yaml` runs SPHERE-LIVO with the single camera of the
+FAST-LIVO2 dataset and saves the colored cloud to `Log/pcd/`, one file per 100
+scans:
+
+```bash
+roslaunch fast_livo mapping_sphere_fastlivo2.launch seq_name:=fastlivo2_test
+rosbag play --clock -r 0.4 /path/to/sequence.bag
+```
+
 ## Evaluate a trajectory
 
 Oxford reference poses use a different body frame from the estimated IMU poses.

@@ -1,0 +1,108 @@
+# FAST-LIVO2 dataset (Livox Avia + one global-shutter pinhole camera) for
+# SPHERE-LIVO with a single camera. LiDAR, IMU and calibration values are those
+# of config/avia.yaml and config/camera_pinhole.yaml, except that images keep
+# their full resolution. Do not use it for the older FAST-LIVO dataset, whose
+# calibration differs. Method parameters come from config/sphere_method.yaml.
+common:
+  lid_topic: "/livox/lidar"
+  imu_topic: "/livox/imu"
+  img_en: 1
+  lidar_en: 1
+  ros_driver_bug_fix: false
+
+extrin_calib:
+  extrinsic_T: [0.04165, 0.02326, -0.0284]
+  extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+
+multi_fisheye:
+  enabled: true
+  camera_count: 1
+  sync_tolerance: 0.005
+  compressed_images: true
+  frame_stride: 1
+  cam0:
+    img_topic: "/left_camera/image/compressed"
+    Rcl: [0.00610193, -0.999863, -0.0154172,
+          -0.00615449, 0.0153796, -0.999863,
+          0.999962, 0.00619598, -0.0060598]
+    Pcl: [0.0194384, 0.104689, -0.0251952]
+    cam_model: Pinhole
+    cam_width: 1280
+    cam_height: 1024
+    scale: 1.0
+    cam_fx: 1293.56944
+    cam_fy: 1293.3155
+    cam_cx: 626.91359
+    cam_cy: 522.799224
+    cam_d0: -0.076160   # k1
+    cam_d1: 0.123001    # k2
+    cam_d2: -0.00113    # p1
+    cam_d3: 0.000251    # p2
+
+time_offset:
+  imu_time_offset: 0.0
+  img_time_offset: 0.1
+  exposure_time_init: 0.0
+
+preprocess:
+  point_filter_num: 1
+  filter_size_surf: 0.1
+  lidar_type: 1
+  scan_line: 6
+  blind: 0.8
+
+vio:
+  outlier_threshold: 1000
+  patch_pyrimid_level: 4
+  normal_en: true
+  raycast_en: false
+  inverse_composition_en: false
+  exposure_estimate_en: false
+
+imu:
+  imu_en: true
+  imu_int_frame: 30
+  acc_cov: 0.5
+  gyr_cov: 0.3
+  b_acc_cov: 0.0001
+  b_gyr_cov: 0.0001
+
+lio:
+  max_iterations: 5
+  dept_err: 0.02
+  beam_err: 0.05
+  min_eigen_value: 0.0025
+  voxel_size: 0.5
+  max_layer: 2
+  max_points_num: 50
+  layer_init_num: [5, 5, 5, 5, 5]
+
+local_map:
+  map_sliding_en: false
+  half_map_size: 100
+  sliding_thresh: 8
+
+uav:
+  imu_rate_odom: false
+  gravity_align_en: false
+
+publish:
+  dense_map_en: true          # color every LiDAR point, not only the downsampled scan
+  pub_effect_point_en: false
+  pub_plane_en: false
+  pub_scan_num: 1
+  blind_rgb_points: 0.0
+
+evo:
+  pose_output_en: true
+
+pcd_save:
+  pcd_save_en: true
+  type: 0
+  colmap_output_en: false
+  filter_size_pcd: 0.05
+  interval: 100               # one colored PCD per 100 scans, to bound memory; the unfinished last file is not written
+
+image_save:
+  img_save_en: false
+  interval: 1

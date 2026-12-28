@@ -1,0 +1,13 @@
+<launch>
+  <!-- SPHERE-LIVO with the single pinhole camera of the FAST-LIVO2 dataset. -->
+  <arg name="seq_name" default="sphere_fastlivo2" />
+  <arg name="ablation" default="none" />
+  <arg name="rviz" default="true" />
+  <include file="$(find fast_livo)/launch/mapping_sphere.launch">
+    <arg name="sensor_config" value="$(find fast_livo)/config/sphere_fastlivo2.yaml" />
+    <arg name="seq_name" value="$(arg seq_name)" />
+    <arg name="ablation" value="$(arg ablation)" />
+  </include>
+  <node if="$(arg rviz)" launch-prefix="nice" pkg="rviz" type="rviz" name="rviz"
+        args="-d $(find fast_livo)/rviz_cfg/fast_livo2.rviz" />
+</launch>

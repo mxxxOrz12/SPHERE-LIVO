@@ -64,6 +64,12 @@ camera kept in the final linearization of the visual update (camera order,
 ";"-separated); divide by `camera_quotas` for a per-camera acceptance rate and
 use `guard_status` to keep only committed updates.
 
+## Pinhole cameras
+
+Set `cam_model: Pinhole` with the OpenCV coefficients `cam_d0`..`cam_d3` (k1, k2,
+p1, p2) in place of `k1`..`k4`. One camera is enough (`camera_count: 1`). Pixels
+are projected with distortion; the Jacobian ignores it, as in FAST-LIVO2.
+
 ## Lenses wider than 180 degrees
 
 Set `cam_model: WideFisheyeCamera` and keep the Kannala-Brandt (equidistant
