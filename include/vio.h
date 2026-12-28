@@ -131,6 +131,7 @@ struct SphericalCostPatch
   double gain = 1.0, bias = 0.0;
   std::vector<double> sample_weights;
   int view = -1;
+  double reference_cost = -1.0; // cost at the pose where the support was frozen
 };
 
 class VIOManager
@@ -196,11 +197,6 @@ public:
   // Keep extra reference appearances from other viewing directions and match
   // each observation against the closest one (default off).
   bool multi_view_appearance_en = false;
-  // Map insertion (both default off): take the point with the strongest image
-  // gradient of each voxel instead of the first one, and replace patches whose
-  // reference view is outdated (see sphere::referenceOutdated).
-  bool best_texture_point_en = false;
-  bool renew_reference_en = false;
   // Capture-time compensation: this camera's image was taken dt seconds after
   // the state time. Folds the body motion over dt into the IMU-to-camera
   // extrinsic used for this frame (see camera_time_compensation.h); dt = 0
@@ -228,6 +224,16 @@ public:
   double spherical_brightness_gain = 1.0, spherical_brightness_bias = 0.0;
   double spherical_brightness_prior_gain = 1.0, spherical_brightness_prior_bias = 0.0;
   double spherical_fitted_brightness_gain = 1.0, spherical_fitted_brightness_bias = 0.0;
+  // Keep the camera brightness as a pure exposure ratio (default off). The
+  // least-squares gain shrinks from frame to frame and with it the contrast of
+  // the map, until the images hardly constrain the pose.
+  bool exposure_scale_en = false;
+  double spherical_exposure_gain = 1.0;
+  void commitSphericalBrightness()
+  {
+    spherical_brightness_gain = exposure_scale_en ? spherical_exposure_gain : spherical_fitted_brightness_gain;
+    spherical_brightness_bias = exposure_scale_en ? 0.0 : spherical_fitted_brightness_bias;
+  }
   bool spherical_cache_information = false;
   MD(6,6) spherical_selection_factor = MD(6,6)::Zero();
   unordered_map<VOXEL_LOCATION, int> sub_feat_map; 
@@ -255,8 +261,14 @@ public:
                              size_t prefit_count);
   void linearizeSpherical(MD(6, 6) &information, MD(6, 1) &gradient, double &cost, int &valid_patches,
                           std::vector<SphericalCostPatch> *fixed_support = nullptr);
-  bool evaluateSphericalCost(const StatesGroup &pose, const std::vector<SphericalCostPatch> &support,
-                             double &cost, bool fitted_brightness = false) const;
+  // record_reference stores each patch cost for later calls with keep_partial_support_en.
+  bool evaluateSphericalCost(const StatesGroup &pose, std::vector<SphericalCostPatch> &support, double &cost,
+                             bool fitted_brightness = false, bool record_reference = false) const;
+  // Off: one sample that leaves the image rejects the whole trial, and with it
+  // the visual update of the frame, mostly during fast turns. On: such a patch
+  // keeps the cost it had, neither for nor against the step; the trial is still
+  // rejected when more than sphere::kMaxHiddenPatchRatio of the patches left.
+  bool keep_partial_support_en = false;
   void insertSphericalMapPoints(const vector<pointWithVar> &points, int budget);
   // Photometric Huber threshold: two standard deviations of image noise.
   double photometricHuber() const { return sphere::kPhotometricHuber; }

@@ -85,15 +85,15 @@ void LIVMapper::readParameters(ros::NodeHandle &nh)
   nh.param<bool>("innovations/fisheye_jacobian", fisheye_jacobian_en, true);
   nh.param<bool>("innovations/multi_view_appearance", multi_view_appearance_en, false);
   nh.param<bool>("innovations/visual_pose_only", visual_pose_only_en, false);
-  nh.param<bool>("innovations/best_texture_point", best_texture_point_en, false);
-  nh.param<bool>("innovations/renew_reference", renew_reference_en, false);
+  nh.param<bool>("innovations/exposure_scale", exposure_scale_en, false);
+  nh.param<bool>("innovations/keep_partial_support", keep_partial_support_en, false);
   {
     // Earlier experimental switches no longer exist; never ignore them silently.
     static const std::set<std::string> supported = {
         "spherical_patch", "shared_spherical_map", "spherical_geometry_support",
         "spherical_shared_brightness", "information_selection", "spherical_min_zncc",
         "max_active_cameras", "total_patch_budget", "spherical_map_max_points", "fisheye_jacobian",
-        "multi_view_appearance", "visual_pose_only", "best_texture_point", "renew_reference"};
+        "multi_view_appearance", "visual_pose_only", "exposure_scale", "keep_partial_support"};
     XmlRpc::XmlRpcValue innovations;
     if (nh.getParam("innovations", innovations) && innovations.getType() == XmlRpc::XmlRpcValue::TypeStruct)
       for (auto it = innovations.begin(); it != innovations.end(); ++it)
@@ -324,8 +324,8 @@ void LIVMapper::initializeComponents()
     manager->spherical_geometry_support_en = spherical_geometry_support_en;
     manager->fisheye_jacobian_en = fisheye_jacobian_en;
     manager->multi_view_appearance_en = multi_view_appearance_en;
-    manager->best_texture_point_en = best_texture_point_en;
-    manager->renew_reference_en = renew_reference_en;
+    manager->exposure_scale_en = exposure_scale_en;
+    manager->keep_partial_support_en = keep_partial_support_en;
     manager->spherical_brightness_en = spherical_brightness_en;
     manager->spherical_min_zncc = spherical_min_zncc;
     if (i > 0 && spherical_patch_en && shared_spherical_map_en)
@@ -1404,8 +1404,8 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
     int accepted_patches = 0;
     bool have_visual_update = false;
     std::vector<std::vector<SphericalCostPatch>> transaction_support(indices.size());
-    auto fixed_cost = [&](StatesGroup pose, const std::vector<std::vector<SphericalCostPatch>> &support,
-                          double &objective, bool fitted_brightness = false)
+    auto fixed_cost = [&](StatesGroup pose, std::vector<std::vector<SphericalCostPatch>> &support,
+                          double &objective, bool fitted_brightness = false, bool record_reference = false)
     {
       const MD(DIM_STATE, 1) delta = pose - prior_state;
       if (visual_pose_only_en)
@@ -1416,7 +1416,8 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
       else objective = delta.dot(prior_information * delta);
       double visual_cost = 0.0;
       for (size_t j = 0; j < indices.size(); ++j)
-        if (!camera_vios[indices[j]]->evaluateSphericalCost(pose, support[j], visual_cost, fitted_brightness)) return false;
+        if (!camera_vios[indices[j]]->evaluateSphericalCost(pose, support[j], visual_cost, fitted_brightness,
+                                                                record_reference)) return false;
       objective += visual_cost / IMG_POINT_COV;
       return std::isfinite(objective);
     };
@@ -1438,7 +1439,7 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
             sample.bias = camera_vios[indices[j]]->spherical_brightness_prior_bias;
           }
       if (support_count < sphere::kMinSupportPatches ||
-          !fixed_cost(prior_state, transaction_support, last_visual_guard_initial_cost))
+          !fixed_cost(prior_state, transaction_support, last_visual_guard_initial_cost, false, true))
       { last_visual_guard_status = "initial_support_rejected"; return; }
     }
     for (int iteration = 0; iteration < max_iterations; ++iteration)
@@ -1501,7 +1502,7 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
         double before_cost = 0.0;
         const double predicted_half_decrease = -rhs.dot(increment);
         bool accepted = false;
-        if (fixed_cost(before_state, iteration_support, before_cost))
+        if (fixed_cost(before_state, iteration_support, before_cost, false, true))
         for (int trial_index = 0; trial_index < sphere::kMaxBacktracks; ++trial_index)
         {
           accepted_step = std::ldexp(1.0, -trial_index);
@@ -1536,11 +1537,7 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
       if (spherical_brightness_en && fixed_cost(_state,transaction_support,last_visual_guard_final_cost,true) &&
           last_visual_guard_final_cost < last_visual_guard_initial_cost)
       {
-        for (size_t index : indices)
-        {
-          camera_vios[index]->spherical_brightness_gain = camera_vios[index]->spherical_fitted_brightness_gain;
-          camera_vios[index]->spherical_brightness_bias = camera_vios[index]->spherical_fitted_brightness_bias;
-        }
+        for (size_t index : indices) camera_vios[index]->commitSphericalBrightness();
         last_visual_guard_status = "photo_only_committed";
       }
       return;
@@ -1600,11 +1597,7 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
     }
     last_visual_guard_status = "committed";
     if (spherical_brightness_en)
-      for (size_t index : indices)
-      {
-        camera_vios[index]->spherical_brightness_gain = camera_vios[index]->spherical_fitted_brightness_gain;
-        camera_vios[index]->spherical_brightness_bias = camera_vios[index]->spherical_fitted_brightness_bias;
-      }
+      for (size_t index : indices) camera_vios[index]->commitSphericalBrightness();
     if (multi_view_appearance_en)
       for (size_t index : indices)
         last_appearance_writes += camera_vios[index]->updateSphericalAppearances();

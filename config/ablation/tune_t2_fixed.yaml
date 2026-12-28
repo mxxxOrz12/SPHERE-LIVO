@@ -1,0 +1,9 @@
+# FAST-LIVO2 dataset tuning (T2) with the two fixes described in
+# docs/visual_update_fixes.md.
+innovations:
+  total_patch_budget: 300
+  exposure_scale: true
+  keep_partial_support: true
+vio:
+  img_point_cov: 100
+  patch_size: 8

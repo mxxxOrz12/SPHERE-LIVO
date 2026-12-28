@@ -273,6 +273,7 @@ void VIOManager::prepareSphericalFrame(const cv::Mat &image, const vector<pointW
   spherical_brightness_prior_bias = spherical_brightness_bias;
   spherical_fitted_brightness_gain = spherical_brightness_gain;
   spherical_fitted_brightness_bias = spherical_brightness_bias;
+  spherical_exposure_gain = spherical_brightness_gain;
   if (posterior_factor) spherical_selection_factor = *posterior_factor;
   cv::Mat resized;
   if (image.cols != width || image.rows != height)
@@ -567,6 +568,7 @@ void VIOManager::linearizeSpherical(MD(6, 6) &information, MD(6, 1) &gradient, d
         }
         spherical_fitted_brightness_gain = fit.gain;
         spherical_fitted_brightness_bias = fit.bias;
+        spherical_exposure_gain = fit.exposure_gain;
       }
     }
   }
@@ -701,15 +703,15 @@ void VIOManager::linearizeSpherical(MD(6, 6) &information, MD(6, 1) &gradient, d
   }
 }
 
-bool VIOManager::evaluateSphericalCost(const StatesGroup &pose,
-                                      const std::vector<SphericalCostPatch> &support,
-                                      double &cost, bool fitted_brightness) const
+bool VIOManager::evaluateSphericalCost(const StatesGroup &pose, std::vector<SphericalCostPatch> &support,
+                                      double &cost, bool fitted_brightness, bool record_reference) const
 {
   const M3D rotation = Rci * pose.rot_end.transpose();
   const V3D translation = -rotation * pose.pos_end + Pci;
   const double huber = photometricHuber();
   const bool use_fit = fitted_brightness && spherical_brightness_en;
-  for (const auto &fixed : support)
+  size_t hidden_patches = 0;
+  for (auto &fixed : support)
   {
     if (!fixed.point) return false;
     const auto &patch = *fixed.point;
@@ -719,17 +721,27 @@ bool VIOManager::evaluateSphericalCost(const StatesGroup &pose,
       return false;
     const double gain = use_fit ? spherical_fitted_brightness_gain : fixed.gain;
     const double bias = use_fit ? spherical_fitted_brightness_bias : fixed.bias;
-    for (size_t j = 0; j < world.size(); ++j)
+    double patch_cost = 0.0;
+    bool visible = true;
+    for (size_t j = 0; j < world.size() && visible; ++j)
     {
       const V3D projected = rotation * world[j] + translation;
       float value;
-      // No ZNCC re-gating or brightness refit during a trial. Every
-      // original sample must remain visible; leaving the image rejects it.
+      // No ZNCC re-gating or brightness refit during a trial.
       if (sphericalHidden(projected) ||
-          !sampleGray(spherical_gray, cam->world2cam(projected), value)) return false;
-      cost += fixed.sample_weights[j]*sphericalHuberCost(gain*value+bias-reference[j], huber);
+          !sampleGray(spherical_gray, cam->world2cam(projected), value)) visible = false;
+      else patch_cost += fixed.sample_weights[j]*sphericalHuberCost(gain*value+bias-reference[j], huber);
     }
+    if (!visible)
+    {
+      if (!keep_partial_support_en || fixed.reference_cost < 0.0) return false;
+      patch_cost = fixed.reference_cost;
+      ++hidden_patches;
+    }
+    else if (record_reference) fixed.reference_cost = patch_cost;
+    cost += patch_cost;
   }
+  if (hidden_patches > sphere::kMaxHiddenPatchRatio * support.size()) return false;
   if (spherical_brightness_en && !support.empty())
   {
     const double gain = use_fit ? spherical_fitted_brightness_gain : support.front().gain;
@@ -788,8 +800,6 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
   struct Candidate { size_t index; double score; };
   std::vector<Candidate> choices;
   std::unordered_set<VOXEL_LOCATION> visited;
-  std::unordered_set<VOXEL_LOCATION> filled; // voxels given a patch in this call
-  const V3D camera_origin = new_frame_->f2w(V3D::Zero());
   const size_t max_probes = sphere::kProbeBudget;
   const size_t step = std::max<size_t>(1, (points.size() + max_probes - 1) / max_probes);
   for (size_t i = 0; i < points.size(); i += step)
@@ -797,13 +807,7 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
     const auto &point = points[i];
     if (point.normal.squaredNorm() < 0.5) continue;
     const VOXEL_LOCATION key = sphericalVoxelKey(point.point_w);
-    if (!visited.insert(key).second && !best_texture_point_en) continue;
-    const auto existing = spherical_map->voxels.find(key);
-    if (existing != spherical_map->voxels.end() &&
-        !(renew_reference_en &&
-          sphere::referenceOutdated(existing->second->center_w, existing->second->geometry_origin_w, camera_origin,
-                                    sphere::kRenewAngleDeg * M_PI / 180.0, sphere::kRenewDistanceRatio)))
-      continue;
+    if (!visited.insert(key).second || spherical_map->voxels.count(key)) continue;
     const V3D camera_point = new_frame_->w2f(point.point_w);
     if (sphericalHidden(camera_point)) continue;
     const V2D pixel = cam->world2cam(camera_point);
@@ -834,10 +838,7 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
       association = &(*spherical_plane_associations)[source.visual_plane_index];
     }
     const VOXEL_LOCATION key = sphericalVoxelKey(source.point_w);
-    // Choices are sorted by gradient, so with best_texture_point a voxel takes
-    // its strongest point that yields a valid patch.
-    if (filled.count(key)) continue;
-    const bool occupied = spherical_map->voxels.count(key) > 0; // then its reference is outdated
+    if (spherical_map->voxels.count(key)) continue;
     const V3D normal_w = source.normal.normalized();
     // A whole planar patch should lie on the fitted LiDAR surface, not on
     // the parallel plane passing through a noisy individual range return.
@@ -906,8 +907,7 @@ void VIOManager::insertSphericalMapPoints(const vector<pointWithVar> &points, in
     }
     if (!valid) { ++spherical_geometry_rejections; continue; }
     spherical_map->voxels[key] = patch;
-    if (!occupied) spherical_map->insertion_order.push_back(key);
-    filled.insert(key);
+    spherical_map->insertion_order.push_back(key);
     while (spherical_map->voxels.size() > spherical_map->max_points)
     {
       spherical_map->voxels.erase(spherical_map->insertion_order.front());

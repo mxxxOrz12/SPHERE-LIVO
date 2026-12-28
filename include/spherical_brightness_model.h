@@ -11,6 +11,7 @@
 struct SphericalBrightnessFit
 {
   double gain = 1, bias = 0, mean = 0;
+  double exposure_gain = 1; // unbiased scale for storing references, see below
   Eigen::Matrix2d centered_prior = Eigen::Matrix2d::Zero();
   Eigen::Vector2d centered_prior_gradient = Eigen::Vector2d::Zero();
   bool valid = false;
@@ -79,6 +80,30 @@ inline SphericalBrightnessFit fitSphericalBrightness(
     const Eigen::Vector2d raw = from_centered*centered;
     if (!raw.allFinite()) return result;
     result.gain = raw(0); result.bias = raw(1);
+  }
+  {
+    // Exposure ratio between the map and this image. The least-squares gain above
+    // is right for the pose residuals of this frame, but it is biased low: noise
+    // and misalignment of the image act as errors in the regressor. Patches stored
+    // with that gain are the reference of later frames, so the bias compounds.
+    // Both sides are equally noisy here; without an offset and with the scale taken
+    // from the ratio of second moments, the noise cancels.
+    // The robust weights use the residual of this model for the same reason.
+    double scale = prior_gain;
+    for (int iteration = 0; iteration < sphere::kBrightnessIterations; ++iteration)
+    {
+      double image = 0, reference = 0;
+      for (size_t i = 0; i < samples.size(); ++i)
+      {
+        const double residual = scale*samples[i].first-samples[i].second;
+        const double weight = sample_weights[i]*std::min(1.0,huber_threshold/std::max(std::abs(residual),1e-9));
+        image += weight*samples[i].first*samples[i].first;
+        reference += weight*samples[i].second*samples[i].second;
+      }
+      if (!(image > 1e-9)) break;
+      scale = std::max(min_gain,std::min(max_gain,std::sqrt(reference/image)));
+    }
+    result.exposure_gain = scale;
   }
   const Eigen::Vector2d fitted(result.gain,result.bias);
   result.centered_prior_gradient = from_centered.transpose()*raw_prior*(fitted-prior);
