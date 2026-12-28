@@ -1,0 +1,9 @@
+# Tuning test, not an ablation of the paper: the FAST-LIVO2 visual update with
+# its own settings inside this program. If this is as sharp as the official
+# program, the difference lies in the spherical visual update and nowhere else.
+innovations:
+  spherical_patch: false
+vio:
+  img_point_cov: 100
+  patch_size: 8
+  max_iterations: 5

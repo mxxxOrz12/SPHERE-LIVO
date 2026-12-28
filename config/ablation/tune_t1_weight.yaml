@@ -1,0 +1,4 @@
+# Tuning test for config/sphere_fastlivo2.yaml, not an ablation of the paper:
+# the photometric noise of the FAST-LIVO2 dataset's own configuration.
+vio:
+  img_point_cov: 100

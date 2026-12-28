@@ -1,0 +1,6 @@
+# Tuning test, not an ablation of the paper: T1 with larger and more patches.
+innovations:
+  total_patch_budget: 300
+vio:
+  img_point_cov: 100
+  patch_size: 8
