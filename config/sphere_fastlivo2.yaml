@@ -1,8 +1,10 @@
 # FAST-LIVO2 dataset (Livox Avia + one global-shutter pinhole camera) for
 # SPHERE-LIVO with a single camera. LiDAR, IMU and calibration values are those
-# of config/avia.yaml and config/camera_pinhole.yaml, except that images keep
-# their full resolution. Do not use it for the older FAST-LIVO dataset, whose
-# calibration differs. Method parameters come from config/sphere_method.yaml.
+# of config/avia.yaml and config/camera_pinhole.yaml. Retail_Street stores raw
+# 640x512 rgb8 images, while the calibration is given at 1280x1024, so scale 0.5
+# is the native image size (no resizing). For a bag with compressed images, set
+# compressed_images: true and append /compressed to the topic. Do not use this
+# file for the older FAST-LIVO dataset, whose calibration differs. Method parameters come from config/sphere_method.yaml.
 common:
   lid_topic: "/livox/lidar"
   imu_topic: "/livox/imu"
@@ -18,10 +20,10 @@ multi_fisheye:
   enabled: true
   camera_count: 1
   sync_tolerance: 0.005
-  compressed_images: true
+  compressed_images: false
   frame_stride: 1
   cam0:
-    img_topic: "/left_camera/image/compressed"
+    img_topic: "/left_camera/image"
     Rcl: [0.00610193, -0.999863, -0.0154172,
           -0.00615449, 0.0153796, -0.999863,
           0.999962, 0.00619598, -0.0060598]
@@ -29,7 +31,7 @@ multi_fisheye:
     cam_model: Pinhole
     cam_width: 1280
     cam_height: 1024
-    scale: 1.0
+    scale: 0.5
     cam_fx: 1293.56944
     cam_fy: 1293.3155
     cam_cx: 626.91359
