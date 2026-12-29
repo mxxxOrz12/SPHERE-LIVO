@@ -13,6 +13,7 @@ which is included as part of this source code package.
 #include "LIVMapper.h"
 #include "sphere_constants.h"
 #include "visual_update_guard.h"
+#include "spherical_brightness_model.h"
 #include "spherical_information_selector.h"
 #include "schmidt_pose_update.h"
 #include <algorithm>
@@ -1605,6 +1606,13 @@ void LIVMapper::runSphericalVIO(const std::vector<cv::Mat> &images)
                       accepted_patches, indices.size(), total_patch_budget);
   };
   update_from_cameras(active);
+  if (spherical_brightness_en && exposure_scale_en)
+  {
+    std::vector<double> gains;
+    for (const auto &manager : camera_vios) gains.push_back(manager->spherical_brightness_gain);
+    relaxCommonGain(gains);
+    for (size_t i = 0; i < gains.size(); ++i) camera_vios[i]->spherical_brightness_gain = gains[i];
+  }
 
   // All cameras contribute to the common visual map, including cameras not
   // selected for this update. The insertion cap prevents map-growth spikes.

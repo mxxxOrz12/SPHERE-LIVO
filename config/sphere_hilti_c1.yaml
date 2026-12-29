@@ -1,0 +1,210 @@
+common:
+  img_en: 1
+  img_topic: /alphasense/cam0/image_raw
+  imu_topic: /alphasense/imu
+  lid_topic: /hesai/pandar
+  lidar_en: 1
+  ros_driver_bug_fix: false
+evo:
+  pose_output_en: true
+  seq_name: sphere_final
+extrin_calib:
+  Pcl:
+  - -0.0549762
+  - 0.0675401
+  - -0.0520599
+  Rcl:
+  - -0.999926
+  - -0.00670802
+  - 0.0101073
+  - -0.0100912
+  - -0.00242564
+  - -0.999946
+  - 0.00673218
+  - -0.999975
+  - 0.00235777
+  extrinsic_R:
+  - 0
+  - -1
+  - 0
+  - -1
+  - 0
+  - 0
+  - 0
+  - 0
+  - -1
+  extrinsic_T:
+  - -0.001
+  - -0.00855
+  - 0.055
+image_save:
+  img_save_en: false
+  interval: 1
+imu:
+  acc_cov: 0.6
+  b_acc_cov: 0.0001
+  b_gyr_cov: 0.0001
+  gyr_cov: 0.001
+  imu_en: true
+  imu_int_frame: 30
+  init_acc_sigma: 0.0031622776601683794
+innovations:
+  fisheye_jacobian: true
+  information_selection: true
+  max_active_cameras: 3
+  multi_view_appearance: false
+  shared_spherical_map: true
+  spherical_geometry_support: true
+  spherical_map_max_points: 15000
+  spherical_min_zncc: 0.8
+  spherical_patch: true
+  spherical_shared_brightness: true
+  total_patch_budget: 120
+  visual_pose_only: false
+lio:
+  beam_err: 0.05
+  dept_err: 0.02
+  layer_init_num:
+  - 5
+  - 5
+  - 5
+  - 5
+  - 5
+  max_iterations: 5
+  max_layer: 2
+  max_points_num: 100
+  min_eigen_value: 0.0001
+  voxel_size: 0.5
+local_map:
+  half_map_size: 30
+  half_map_size_m: 30.0
+  map_sliding_en: false
+  sliding_thresh: 8
+multi_fisheye:
+  cam0:
+    Pcl:
+    - -0.04748
+    - 0.0676
+    - -0.05966
+    Rcl:
+    - -0.99993
+    - -0.00671
+    - 0.01011
+    - -0.01009
+    - -0.00243
+    - -0.99995
+    - 0.00673
+    - -0.99997
+    - 0.00236
+    cam_cx: 367.8522793375995
+    cam_cy: 253.8402144980996
+    cam_fx: 351.31400364193297
+    cam_fy: 351.4911744656785
+    cam_height: 540
+    cam_model: EquidistantCamera
+    cam_width: 720
+    img_topic: /hilti_v2/cam0/image_raw
+    k1: -0.03696737352869157
+    k2: -0.008917880497032812
+    k3: 0.008912969593422046
+    k4: -0.0037685977496087313
+    scale: 1.0
+  cam1:
+    Pcl:
+    - 0.00622
+    - 0.06607
+    - -0.05812
+    Rcl:
+    - -0.0074
+    - 0.99989
+    - -0.01272
+    - 0.00236
+    - -0.01271
+    - -0.99992
+    - -0.99997
+    - -0.00743
+    - -0.00227
+    cam_cx: 363.93345228274336
+    cam_cy: 266.14511705007413
+    cam_fx: 352.9514843860555
+    cam_fy: 353.32837903547403
+    cam_height: 540
+    cam_model: EquidistantCamera
+    cam_width: 720
+    img_topic: /hilti_v2/cam1/image_raw
+    k1: -0.03890973498616883
+    k2: -0.002604676547864069
+    k3: 0.0004634700730293949
+    k4: -0.00036698216675371063
+    scale: 1.0
+  cam2:
+    Pcl:
+    - -0.0024
+    - 0.07166
+    - -0.07399
+    Rcl:
+    - 0.00094
+    - -0.99999
+    - 0.0048
+    - 0.00219
+    - -0.0048
+    - -0.99999
+    - 1.0
+    - 0.00095
+    - 0.00219
+    cam_cx: 342.8425988673232
+    cam_cy: 259.91793254535776
+    cam_fx: 351.5132148653381
+    cam_fy: 351.7557554938886
+    cam_height: 540
+    cam_model: EquidistantCamera
+    cam_width: 720
+    img_topic: /hilti_v2/cam2/image_raw
+    k1: -0.03842764034005408
+    k2: -0.005841411460411122
+    k3: 0.003451041303088915
+    k4: -0.0011463543672005018
+    scale: 1.0
+  camera_count: 3
+  compressed_images: false
+  enabled: true
+  frame_phase: 0
+  frame_stride: 1
+  sync_tolerance: 0.005
+pcd_save:
+  colmap_output_en: false
+  filter_size_pcd: 0.15
+  interval: 20
+  pcd_save_en: false
+  type: 0
+preprocess:
+  blind: 0.5477225575051661
+  filter_size_surf: 0.2
+  hilti_en: false
+  lidar_type: 5
+  point_filter_num: 1
+  scan_line: 32
+publish:
+  blind_rgb_points: 0.0
+  dense_map_en: false
+  pub_effect_point_en: false
+  pub_plane_en: false
+  pub_scan_num: 1
+time_offset:
+  exposure_time_init: 0.0
+  img_time_offset: 0.0
+  imu_time_offset: 0.0
+uav:
+  gravity_align_en: false
+  imu_rate_odom: false
+vio:
+  exposure_estimate_en: false
+  img_point_cov: 1000
+  inv_expo_cov: 0.1
+  inverse_composition_en: false
+  max_iterations: 3
+  normal_en: true
+  outlier_threshold: 100
+  patch_pyrimid_level: 4
+  patch_size: 4
+  raycast_en: false

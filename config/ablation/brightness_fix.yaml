@@ -1,0 +1,4 @@
+# Method defaults plus the two fixes in docs/visual_update_fixes.md.
+innovations:
+  exposure_scale: true
+  keep_partial_support: true

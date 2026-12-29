@@ -111,6 +111,23 @@ inline SphericalBrightnessFit fitSphericalBrightness(
   return result;
 }
 
+// The brightness scale shared by all cameras is arbitrary: only their ratios and
+// the ratio to recently stored patches are observable. Any small bias of the
+// exposure ratio therefore accumulates without limit. Pull the common scale
+// slowly back to 1; the per-frame affine fit absorbs the small mismatch with
+// older patches, and the ratios between cameras are unchanged.
+inline void relaxCommonGain(std::vector<double> &gains)
+{
+  double mean_log = 0;
+  for (double gain : gains)
+  {
+    if (!std::isfinite(gain) || gain <= 0) return;
+    mean_log += std::log(gain)/gains.size();
+  }
+  const double factor = std::exp(-sphere::kCommonGainRelaxation*mean_log);
+  for (double &gain : gains) gain *= factor;
+}
+
 // Temporal prior cost, dimensionless; callers scale it by the photometric variance.
 inline double sphericalBrightnessPriorCost(double gain, double bias, double prior_gain, double prior_bias)
 {

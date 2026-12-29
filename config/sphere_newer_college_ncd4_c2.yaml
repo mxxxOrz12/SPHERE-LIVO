@@ -1,0 +1,214 @@
+common:
+  img_en: 1
+  img_topic: /ncd/cam0/image_raw
+  imu_topic: /alphasense_driver_ros/imu
+  lid_topic: /os_cloud_node/points
+  lidar_en: 1
+  ros_driver_bug_fix: false
+evo:
+  pose_output_en: true
+  seq_name: sphere_final
+extrin_calib:
+  extrinsic_R:
+  - 1
+  - 0
+  - 0
+  - 0
+  - -1
+  - 0
+  - 0
+  - 0
+  - -1
+  extrinsic_T:
+  - -0.037
+  - -0.008
+  - -0.026
+imu:
+  acc_cov: 0.5
+  b_acc_cov: 0.0001
+  b_gyr_cov: 0.0001
+  gyr_cov: 0.01
+  imu_en: true
+  imu_int_frame: 200
+  init_acc_sigma: 0.0031622776601683794
+innovations:
+  fisheye_jacobian: true
+  information_selection: true
+  max_active_cameras: 3
+  multi_view_appearance: false
+  shared_spherical_map: true
+  spherical_geometry_support: true
+  spherical_map_max_points: 15000
+  spherical_min_zncc: 0.8
+  spherical_patch: true
+  spherical_shared_brightness: true
+  total_patch_budget: 120
+  visual_pose_only: false
+lio:
+  beam_err: 0.05
+  dept_err: 0.02
+  layer_init_num:
+  - 5
+  - 5
+  - 5
+  - 5
+  - 5
+  max_iterations: 5
+  max_layer: 4
+  max_points_num: 300
+  min_eigen_value: 0.0025
+  voxel_size: 0.5
+local_map:
+  half_map_size_m: 30.0
+  map_sliding_en: false
+  sliding_thresh: 8
+multi_fisheye:
+  cam0:
+    Pcl:
+    - -0.05475679756409805
+    - -0.016273201896083563
+    - -0.08341752443506001
+    Rcl:
+    - -0.001070287110747692
+    - -0.9999775099474943
+    - 0.006620731433109983
+    - -0.007807037138439998
+    - -0.006612177862667906
+    - -0.9999476632679489
+    - 0.999968951846316
+    - -0.001121919391599835
+    - -0.007799784629024531
+    cam_cx: 354.9603638484091
+    cam_cy: 261.96623968254306
+    cam_fx: 353.83530850045827
+    cam_fy: 353.08084839605925
+    cam_height: 540
+    cam_model: WideFisheyeCamera
+    cam_width: 720
+    img_topic: /ncd/cam0/image_raw
+    k1: -0.03908623683636908
+    k2: -0.008364734078508202
+    k3: 0.006865315014140142
+    k4: -0.0022325156415695015
+    max_incidence_deg: 85.0
+    scale: 1.0
+  cam1:
+    Pcl:
+    - 0.05535858102987319
+    - -0.01586024904344766
+    - -0.08322743013507361
+    Rcl:
+    - 0.009858324983608086
+    - -0.9999487481397873
+    - -0.002305324747244264
+    - -0.0009990649217994085
+    - 0.002295586068900013
+    - -0.9999968660720306
+    - 0.9999509064438115
+    - 0.009860597257416004
+    - -0.0009763830843686483
+    cam_cx: 362.4407167511296
+    cam_cy: 288.4941881913415
+    cam_fx: 353.6540189302263
+    cam_fy: 353.01548372647176
+    cam_height: 540
+    cam_model: WideFisheyeCamera
+    cam_width: 720
+    img_topic: /ncd/cam1/image_raw
+    k1: -0.039027237686972804
+    k2: -0.007007232658408612
+    k3: 0.004840825566050042
+    k4: -0.001621433395224995
+    max_incidence_deg: 85.0
+    scale: 1.0
+  cam2:
+    Pcl:
+    - 0.0310623293450122
+    - -0.013906669526364906
+    - -0.06075159551097999
+    Rcl:
+    - -0.9999770395874403
+    - -0.0008535162098522019
+    - -0.006722485256069301
+    - 0.006713129004657366
+    - 0.010528556524205824
+    - -0.9999220386592563
+    - 0.0009242277345858016
+    - -0.9999442089474772
+    - -0.010522585019780083
+    cam_cx: 359.1699883054597
+    cam_cy: 246.0908212151934
+    cam_fx: 355.585513023454
+    cam_fy: 354.4708924377204
+    cam_height: 540
+    cam_model: WideFisheyeCamera
+    cam_width: 720
+    img_topic: /ncd/cam3/image_raw
+    k1: -0.04738389395412899
+    k2: 0.006350363749183408
+    k3: -0.006374581267773348
+    k4: 0.0016867546434477334
+    max_incidence_deg: 85.0
+    scale: 1.0
+  cam3:
+    Pcl:
+    - -0.030278668865419616
+    - -0.01478308492003425
+    - -0.06713932632118484
+    Rcl:
+    - 0.9999608005152463
+    - 0.00764705302431521
+    - 0.004463184171536622
+    - 0.004463831033452346
+    - -6.752387667768867e-05
+    - -0.9999900347768615
+    - -0.007646675448227889
+    - 0.9999707585827533
+    - -0.00010165638238096575
+    cam_cx: 342.91570997688115
+    cam_cy: 288.27050308689036
+    cam_fx: 351.6547241343154
+    cam_fy: 350.97590029372265
+    cam_height: 540
+    cam_model: WideFisheyeCamera
+    cam_width: 720
+    img_topic: /ncd/cam4/image_raw
+    k1: -0.03713375423447921
+    k2: -0.007489770634057738
+    k3: 0.003287983152377356
+    k4: -0.0008136114053480689
+    max_incidence_deg: 85.0
+    scale: 1.0
+  camera_count: 4
+  compressed_images: false
+  enabled: true
+  frame_phase: 0
+  frame_stride: 1
+  sync_tolerance: 0.001
+  time_compensation: false
+pcd_save:
+  colmap_output_en: false
+  filter_size_pcd: 0.05
+  interval: -1
+  pcd_save_en: false
+preprocess:
+  blind: 0.2
+  filter_size_surf: 0.5
+  lidar_type: 3
+  point_filter_num: 1
+  scan_line: 128
+publish:
+  dense_map_en: false
+  pub_effect_point_en: false
+  pub_scan_num: 1
+time_offset:
+  exposure_time_init: 0.0
+  img_time_offset: 0.0
+  imu_time_offset: 0.0
+uav:
+  gravity_align_en: false
+  imu_rate_odom: false
+vio:
+  img_point_cov: 1000
+  max_iterations: 3
+  patch_size: 4

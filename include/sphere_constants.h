@@ -20,6 +20,7 @@ constexpr double kMapVoxelSize = 0.5;       // m, one shared patch per voxel
 constexpr double kGainStd = 0.15;
 constexpr double kGainVariance = kGainStd * kGainStd;
 constexpr double kMaxGainRatio = 4.0;
+constexpr double kCommonGainRelaxation = 0.05; // per frame, see relaxCommonGain
 constexpr int kBrightnessIterations = 6; // IRLS iterations of the brightness fit
 constexpr double kBiasVariance = 100.0;  // intensity^2, frame-to-frame bias prior
 
